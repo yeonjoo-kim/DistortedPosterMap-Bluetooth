@@ -13,12 +13,20 @@ import { CropDialog } from './CropDialog';
 import { extractElements, loadPoster } from './lib/extract';
 import { exportPieces, exportPoster } from './lib/export';
 import { PosterPhysics } from './lib/physics';
-import { PAD_DRUMS } from './lib/instrument';
+import { isPadInstrument, PAD_INSTRUMENTS } from './lib/padInstruments';
 import { PressureReadings } from './PressureReadings';
 import { BODY_LINKS, PART_COLORS } from './lib/body';
 import { DEFAULT_SETTINGS } from './lib/types';
 import type { Point, PosterAsset, Settings, Telemetry } from './lib/types';
 import { useMotionInstrument } from './useMotionInstrument';
+
+const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map((family) => (
+  <optgroup key={family} label={family}>
+    {Object.entries(PAD_INSTRUMENTS)
+      .filter(([, preset]) => preset.family === family)
+      .map(([id, preset]) => <option key={id} value={id}>{preset.name}</option>)}
+  </optgroup>
+));
 
 const empty: Telemetry = {
   elements: [],
@@ -506,16 +514,32 @@ export default function App() {
                   )}
                 </div>
                 <div className="pressure-pads" role="group" aria-label="Pressure pad states">
-                  {PAD_DRUMS.map(({ name }, pad) => {
+                  {input.padInstruments.map((instrument, pad) => {
+                    const { name } = PAD_INSTRUMENTS[instrument];
                     const pressed = Boolean(input.pads & (1 << pad));
                     return (
-                      <span key={name} role="img" data-pressed={pressed}
+                      <span key={pad} role="img" data-pressed={pressed}
                         aria-label={`Pad ${pad + 1} ${name} ${pressed ? 'pressed' : 'released'}`}>
                         {pad + 1}<small>{name}</small>
                       </span>
                     );
                   })}
                 </div>
+                <details className="pad-sounds">
+                  <summary>Pad sounds</summary>
+                  <div className="pad-sound-selects">
+                    {input.padInstruments.map((instrument, pad) => (
+                      <label key={pad}>
+                        Pad {pad + 1}
+                        <select value={instrument} onChange={({ currentTarget: { value } }) => {
+                          if (isPadInstrument(value)) input.selectPadInstrument(pad, value);
+                        }}>
+                          {padSoundOptions}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                </details>
                 <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />
               </div>
             )}

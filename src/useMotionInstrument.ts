@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { PosterInstrument } from './lib/instrument';
+import { loadPadInstruments, savePadInstruments } from './lib/padInstruments';
+import type { PadInstrumentId } from './lib/padInstruments';
 import { startDeviceMotion } from './lib/motion';
 import type { InputStatus, MotionSample } from './lib/motion';
 import { startCameraMotion } from './lib/vision';
@@ -29,6 +31,8 @@ export function useMotionInstrument(
     state: 'idle',
     message: 'Choose a motion input.',
   });
+  const [padInstruments, setPadInstruments] = useState(loadPadInstruments);
+  const instrumentChoices = useRef(padInstruments);
   const pressureMask = useRef(0);
   const activeInput = useRef<InputSource | null>(null);
   const [pad4Pin, setPad4Pin] = useState<PressurePad4Pin>('P4');
@@ -89,7 +93,7 @@ export function useMotionInstrument(
     if (document.hidden || settings.current.paused || settings.current.original)
       audio.current.silencePads();
     else
-      audio.current.drivePads(mask);
+      audio.current.drivePads(mask, instrumentChoices.current);
   }, [settings]);
 
   const receivePads = useCallback((mask: number) => {
@@ -175,6 +179,13 @@ export function useMotionInstrument(
     [receive, receivePads, unlockSound],
   );
 
+  const selectPadInstrument = useCallback((pad: number, instrument: PadInstrumentId) => {
+    const next = instrumentChoices.current.map((current, index) => index === pad ? instrument : current);
+    instrumentChoices.current = next;
+    setPadInstruments(next);
+    savePadInstruments(next);
+  }, []);
+
   const toggleSound = useCallback(() => {
     if (soundRef.current === 'running') {
       audio.current.mute(true);
@@ -231,6 +242,8 @@ export function useMotionInstrument(
     pads,
     padStates,
     padLevels,
+    padInstruments,
+    selectPadInstrument,
     pad4Pin,
     pressureMask,
     status,

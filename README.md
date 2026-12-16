@@ -55,9 +55,9 @@ Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad
 
 This V2 firmware advertises directly in normal operation without an operating-system pairing step. Nearby Bluetooth clients can connect and read the pad states while it is powered. The build disables Bluetooth firmware updates, partial flashing, and the event service. It uses the same pressure-pad program and wiring as the paired firmware.
 
-### Play the pressure pads as drums
+### Choose sounds for the pressure pads
 
-In Bluetooth Pressure Pads mode, pads 1–4 play **Kick**, **Snare**, **Hi-hat** and **Tom**. Each press starts a hit, and holding the pad repeats it. Release stops that pad’s repeats while the last hit decays naturally. The existing **Sound** and **Pause** controls also apply to the drums. The browser synthesizes the sounds locally.
+In Bluetooth Pressure Pads mode, pads 1–4 default to **Kick**, **Snare**, **Hi-hat** and **Tom**. Open **Pad sounds** in the Bluetooth panel and choose from 20 drum, percussion, and synthesizer sounds for each pad. The choices are saved in the current browser. Each press starts a hit, and holding the pad repeats it. Release stops that pad’s repeats while the last hit decays naturally. The existing **Sound** and **Pause** controls also apply to the pad sounds. The browser synthesizes the sounds locally.
 
 ### Connect with the paired firmware on V1 or V2
 

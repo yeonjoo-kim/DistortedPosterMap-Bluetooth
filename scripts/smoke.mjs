@@ -40,8 +40,8 @@ async function fakeCamera(page, real = false) {
 async function fakePressurePads(page) {
   await page.addInitScript(() => {
     // Count the real Web Audio voices as they are configured by each hit.
-    const hits = window.drumHits = { Kick: 0, Snare: 0, 'Hi-hat': 0, Tom: 0 };
-    const toneNames = { 158: 'Kick', 190: 'Snare', 246: 'Tom' };
+    const hits = window.drumHits = { Kick: 0, Snare: 0, 'Hi-hat': 0, Tom: 0, 'Soft Pad': 0 };
+    const toneNames = { 158: 'Kick', 190: 'Snare', 246: 'Tom', 261.63: 'Soft Pad' };
     const createOscillator = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function () {
       const oscillator = createOscillator.call(this);
@@ -365,7 +365,7 @@ try {
     return previous;
   });
   await pressure.waitForFunction((start) =>
-    Object.keys(start).every((name) => window.drumHits[name] >= start[name] + 2), drumStart);
+    ['Kick', 'Snare', 'Hi-hat', 'Tom'].every((name) => window.drumHits[name] >= start[name] + 2), drumStart);
   const releasedAt = await pressure.evaluate(() => {
     window.drumTestMask = '0010';
     window.sendPadFrame(window.drumTestMask + '\n');
@@ -388,6 +388,32 @@ try {
   assert.deepEqual(await pressure.evaluate(() => window.drumHits), mutedAt);
   await pressure.evaluate(() => clearInterval(window.drumTestTimer));
   record('Drum voices repeat independently and respect pause and sound mute');
+
+  await pressure.evaluate(() => window.sendPadFrame('0000\n'));
+  await pressure.keyboard.press('Escape');
+  await pressure.getByText('Pad sounds', { exact: true }).click();
+  const picks = pressure.locator('.pad-sounds select');
+  assert.equal(await picks.count(), 4);
+  assert.equal(await picks.first().locator('option').count(), 20);
+  await picks.first().selectOption('softPad');
+  assert.deepEqual(await picks.evaluateAll((inputs) => inputs.map((input) => input.value)),
+    ['softPad', 'snare', 'hiHat', 'tom']);
+  await pressure.getByRole('img', { name: 'Pad 1 Soft Pad released', exact: true }).waitFor();
+  await click(pressure, 'Setting');
+  await pressure.getByRole('menuitem', { name: 'Sound OFF', exact: true }).click();
+  const beforeChange = await pressure.evaluate(() => window.drumHits);
+  await pressure.evaluate(() => window.sendPadFrame('1000\n'));
+  await pressure.waitForFunction((start) => window.drumHits['Soft Pad'] > start['Soft Pad'], beforeChange);
+  assert.equal(await pressure.evaluate(() => window.drumHits.Kick), beforeChange.Kick);
+
+  await pressure.reload();
+  await upload(pressure, png);
+  await click(pressure, 'Use crop');
+  await choose(pressure, 'Bluetooth Pressure Pads');
+  await pressure.getByText('Pad sounds', { exact: true }).click();
+  assert.deepEqual(await picks.evaluateAll((inputs) => inputs.map((input) => input.value)),
+    ['softPad', 'snare', 'hiHat', 'tom']);
+  record('All pads offer 20 sounds, the selected voice plays, and the assignments survive reload');
   const pdf = new jsPDF(); pdf.text('POSTER', 20, 40);
   await upload(page, Buffer.from(pdf.output('arraybuffer')), 'poster.pdf', 'application/pdf'); await click(page, 'Use crop');
   await page.getByLabel('Distorted poster', { exact: true }).waitFor();

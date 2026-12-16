@@ -825,7 +825,23 @@ button {
   border-radius: 6px;
   padding: 4px 8px;
 }
-.pressure-diagnostics { margin: 0 12px 10px; }
+.pad-sounds, .pressure-diagnostics { margin: 0 12px 10px; }
+.pad-sound-selects { display: grid; gap: 6px; margin-top: 6px; }
+.pad-sound-selects label {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+.pad-sound-selects select {
+  width: 100%;
+  background: #192013;
+  color: #f6ffbd;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 3px 4px;
+  font: inherit;
+}
 .pressure-diagnostics ol { list-style: none; margin: 6px 0 0; padding: 0; }
 .pressure-diagnostics li {
   display: grid;

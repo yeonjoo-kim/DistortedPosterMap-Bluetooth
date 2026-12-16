@@ -1,24 +1,7 @@
 import { clamp, shakeImpulse } from './math';
 
-type Drum = {
-  name: string;
-  interval: number;
-  decay: number;
-  tone?: { type: OscillatorType; start: number; end: number; level: number };
-  noise?: { type: BiquadFilterType; frequency: number; level: number };
-};
-
-export const PAD_DRUMS: ReadonlyArray<Drum> = [
-  { name: 'Kick', interval: 0.25, decay: 0.20,
-    tone: { type: 'sine', start: 158, end: 47, level: 0.65 } },
-  { name: 'Snare', interval: 0.25, decay: 0.15,
-    tone: { type: 'triangle', start: 190, end: 134, level: 0.2 },
-    noise: { type: 'bandpass', frequency: 1850, level: 0.62 } },
-  { name: 'Hi-hat', interval: 0.125, decay: 0.06,
-    noise: { type: 'highpass', frequency: 7200, level: 0.38 } },
-  { name: 'Tom', interval: 0.25, decay: 0.23,
-    tone: { type: 'triangle', start: 246, end: 108, level: 0.49 } },
-];
+import { DEFAULT_PAD_INSTRUMENTS, PAD_INSTRUMENTS } from './padInstruments';
+import type { PadInstrument, PadInstrumentId, PadToneFilter } from './padInstruments';
 
 export function soundProfile(amplitude: number) {
   const strength = shakeImpulse(amplitude);
@@ -38,10 +21,11 @@ export class PosterInstrument {
   analyser: AnalyserNode | null = null;
   enabled = true;
   private master: GainNode | null = null;
-  private drumBus: GainNode | null = null;
+  private padBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private drumBusOpen = false;
-  private readonly nextPadHit = PAD_DRUMS.map(() => 0);
+  private padBusOpen = false;
+  private readonly nextPadHit = DEFAULT_PAD_INSTRUMENTS.map(() => 0);
+  private readonly lastPadInstrument: PadInstrumentId[] = [...DEFAULT_PAD_INSTRUMENTS];
   private filter: BiquadFilterNode | null = null;
   private sine: OscillatorNode | null = null;
   private overtone: OscillatorNode | null = null;
@@ -66,10 +50,10 @@ export class PosterInstrument {
       analyser.fftSize = 1024;
       this.analyser = analyser;
       master.connect(limiter);
-      const drumBus = context.createGain();
-      drumBus.gain.value = 0;
-      drumBus.connect(limiter);
-      this.drumBus = drumBus;
+      const padBus = context.createGain();
+      padBus.gain.value = 0;
+      padBus.connect(limiter);
+      this.padBus = padBus;
       limiter.connect(analyser);
       analyser.connect(context.destination);
       const filter = context.createBiquadFilter();
@@ -181,32 +165,34 @@ export class PosterInstrument {
     };
   }
 
-  drivePads(mask: number) {
+  drivePads(mask: number, instruments: readonly PadInstrumentId[]) {
     const ctx = this.context;
-    const bus = this.drumBus;
+    const bus = this.padBus;
     if (!this.enabled || ctx?.state !== 'running' || !bus) return;
     const now = ctx.currentTime;
-    if (mask && !this.drumBusOpen) {
+    if (mask && !this.padBusOpen) {
       bus.gain.cancelScheduledValues(now);
       bus.gain.setTargetAtTime(1, now, 0.002);
-      this.drumBusOpen = true;
+      this.padBusOpen = true;
     }
-    for (const [pad, drum] of PAD_DRUMS.entries()) {
+    for (const [pad, preset] of instruments.entries()) {
       if (!(mask & (1 << pad))) {
         this.nextPadHit[pad] = 0;
-      } else if (now >= this.nextPadHit[pad]) {
-        this.playDrum(ctx, bus, drum);
-        this.nextPadHit[pad] = now + drum.interval;
+      } else if (preset !== this.lastPadInstrument[pad] || now >= this.nextPadHit[pad]) {
+        const instrument = PAD_INSTRUMENTS[preset];
+        this.playPadNote(ctx, bus, instrument);
+        this.lastPadInstrument[pad] = preset;
+        this.nextPadHit[pad] = now + instrument.interval;
       }
     }
   }
 
-  private playDrum(ctx: AudioContext, bus: GainNode, drum: Drum) {
+  private playPadNote(ctx: AudioContext, bus: GainNode, instrument: PadInstrument) {
     const now = ctx.currentTime;
-    const end = now + drum.decay;
+    const end = now + instrument.decay;
     const envelope = ctx.createGain();
     envelope.gain.setValueAtTime(0.0001, now);
-    envelope.gain.linearRampToValueAtTime(1, now + 0.003);
+    envelope.gain.linearRampToValueAtTime(1, now + (instrument.attack ?? 0.003));
     envelope.gain.exponentialRampToValueAtTime(0.0001, end);
     envelope.connect(bus);
     let layers = 0;
@@ -230,29 +216,34 @@ export class PosterInstrument {
       source.start(now);
       source.stop(end + 0.005);
     };
-    if (drum.tone) {
+    const makeFilter = (definition: PadToneFilter) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = definition.type;
+      filter.frequency.setValueAtTime(definition.frequency, now);
+      if (definition.end) filter.frequency.exponentialRampToValueAtTime(definition.end, end);
+      if (definition.q !== undefined) filter.Q.value = definition.q;
+      return filter;
+    };
+    for (const voice of instrument.tones ?? []) {
       const tone = ctx.createOscillator();
-      tone.type = drum.tone.type;
-      tone.frequency.setValueAtTime(drum.tone.start, now);
-      tone.frequency.exponentialRampToValueAtTime(drum.tone.end, now + drum.decay * 0.45);
-      connect(tone, drum.tone.level);
+      tone.type = voice.type;
+      tone.frequency.setValueAtTime(voice.start, now);
+      if (voice.end) tone.frequency.exponentialRampToValueAtTime(voice.end, now + instrument.decay * 0.45);
+      connect(tone, voice.level, voice.filter && makeFilter(voice.filter));
     }
-    if (drum.noise && this.noiseBuffer) {
+    if (instrument.noise && this.noiseBuffer) {
       const noise = ctx.createBufferSource();
       noise.buffer = this.noiseBuffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = drum.noise.type;
-      filter.frequency.value = drum.noise.frequency;
-      connect(noise, drum.noise.level, filter);
+      connect(noise, instrument.noise.level, makeFilter(instrument.noise));
     }
   }
 
   silencePads() {
-    if (!this.drumBusOpen || !this.context || !this.drumBus) return;
+    if (!this.padBusOpen || !this.context || !this.padBus) return;
     const now = this.context.currentTime;
-    this.drumBus.gain.cancelScheduledValues(now);
-    this.drumBus.gain.setTargetAtTime(0, now, 0.006);
-    this.drumBusOpen = false;
+    this.padBus.gain.cancelScheduledValues(now);
+    this.padBus.gain.setTargetAtTime(0, now, 0.006);
+    this.padBusOpen = false;
     this.nextPadHit.fill(0);
   }
 
