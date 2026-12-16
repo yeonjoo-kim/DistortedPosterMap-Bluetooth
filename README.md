@@ -55,6 +55,10 @@ Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad
 
 This V2 firmware advertises directly in normal operation without an operating-system pairing step. Nearby Bluetooth clients can connect and read the pad states while it is powered. The build disables Bluetooth firmware updates, partial flashing, and the event service. It uses the same pressure-pad program and wiring as the paired firmware.
 
+### Play the pressure pads as drums
+
+In Bluetooth Pressure Pads mode, pads 1–4 play **Kick**, **Snare**, **Hi-hat** and **Tom**. Each press starts a hit, and holding the pad repeats it. Release stops that pad’s repeats while the last hit decays naturally. The existing **Sound** and **Pause** controls also apply to the drums. The browser synthesizes the sounds locally.
+
 ### Connect with the paired firmware on V1 or V2
 
 1. Copy the [compiled firmware](firmware/pressure-pads.hex) to the micro:bit over USB. It disables the LED matrix to free P3. To calibrate the pads, add the **Bluetooth** extension to a project in [MakeCode for micro:bit](https://makecode.microbit.org/), paste the [firmware source](firmware/pressure-pads.makecode.ts) into the JavaScript editor, and adjust the four `pressAt` and `releaseAt` thresholds. Each release threshold must be lower than the corresponding press threshold. Download the updated HEX and copy it to the board.

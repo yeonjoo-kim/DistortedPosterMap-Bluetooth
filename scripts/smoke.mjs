@@ -39,6 +39,31 @@ async function fakeCamera(page, real = false) {
 }
 async function fakePressurePads(page) {
   await page.addInitScript(() => {
+    // Count the real Web Audio voices as they are configured by each hit.
+    const hits = window.drumHits = { Kick: 0, Snare: 0, 'Hi-hat': 0, Tom: 0 };
+    const toneNames = { 158: 'Kick', 190: 'Snare', 246: 'Tom' };
+    const createOscillator = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      const oscillator = createOscillator.call(this);
+      const frequency = oscillator.frequency;
+      const set = frequency.setValueAtTime.bind(frequency);
+      frequency.setValueAtTime = (value, time) => {
+        const name = toneNames[value];
+        if (name) hits[name]++;
+        return set(value, time);
+      };
+      return oscillator;
+    };
+    const createBufferSource = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      const source = createBufferSource.call(this);
+      const connect = source.connect.bind(source);
+      source.connect = (target, ...args) => {
+        if (target instanceof BiquadFilterNode && target.type === 'highpass') hits['Hi-hat']++;
+        return connect(target, ...args);
+      };
+      return source;
+    };
     const device = new EventTarget();
     const uart = Object.assign(new EventTarget(), {
       properties: { indicate: true, notify: false },
@@ -330,6 +355,39 @@ try {
   await click(pressure, 'Disconnect');
   assert.equal(await pressure.locator('.pressure-pads').count(), 0);
   record('Bluetooth pads hold and release independently, clear on stale input or disconnect, and reconnect');
+
+  await choose(pressure, 'Bluetooth Pressure Pads');
+  const drumStart = await pressure.evaluate(() => {
+    const previous = { ...window.drumHits };
+    window.drumTestMask = '1111';
+    window.sendPadFrame(window.drumTestMask + '\n');
+    window.drumTestTimer = setInterval(() => window.sendPadFrame(window.drumTestMask + '\n'), 100);
+    return previous;
+  });
+  await pressure.waitForFunction((start) =>
+    Object.keys(start).every((name) => window.drumHits[name] >= start[name] + 2), drumStart);
+  const releasedAt = await pressure.evaluate(() => {
+    window.drumTestMask = '0010';
+    window.sendPadFrame(window.drumTestMask + '\n');
+    return { ...window.drumHits };
+  });
+  await pressure.waitForFunction((start) => window.drumHits['Hi-hat'] >= start['Hi-hat'] + 3, releasedAt);
+  const continued = await pressure.evaluate(() => window.drumHits);
+  for (const name of ['Kick', 'Snare', 'Tom']) assert.equal(continued[name], releasedAt[name]);
+  await click(pressure, 'Pause motion');
+  await pressure.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const pausedAt = await pressure.evaluate(() => window.drumHits);
+  await pressure.waitForTimeout(400);
+  assert.deepEqual(await pressure.evaluate(() => window.drumHits), pausedAt);
+  await click(pressure, 'Resume motion');
+  await pressure.waitForFunction((start) => window.drumHits['Hi-hat'] > start['Hi-hat'], pausedAt);
+  await click(pressure, 'Setting');
+  await pressure.getByRole('menuitem', { name: 'Sound ON', exact: true }).click();
+  const mutedAt = await pressure.evaluate(() => window.drumHits);
+  await pressure.waitForTimeout(350);
+  assert.deepEqual(await pressure.evaluate(() => window.drumHits), mutedAt);
+  await pressure.evaluate(() => clearInterval(window.drumTestTimer));
+  record('Drum voices repeat independently and respect pause and sound mute');
   const pdf = new jsPDF(); pdf.text('POSTER', 20, 40);
   await upload(page, Buffer.from(pdf.output('arraybuffer')), 'poster.pdf', 'application/pdf'); await click(page, 'Use crop');
   await page.getByLabel('Distorted poster', { exact: true }).waitFor();

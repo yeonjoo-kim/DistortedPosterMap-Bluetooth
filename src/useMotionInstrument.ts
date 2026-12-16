@@ -30,6 +30,7 @@ export function useMotionInstrument(
     message: 'Choose a motion input.',
   });
   const pressureMask = useRef(0);
+  const activeInput = useRef<InputSource | null>(null);
   const [pad4Pin, setPad4Pin] = useState<PressurePad4Pin>('P4');
   const [pads, setPads] = useState(0);
   const [padStates, setPadStates] = useState<PressureReading[]>([]);
@@ -84,17 +85,26 @@ export function useMotionInstrument(
     [engine, settings],
   );
 
+  const playPads = useCallback((mask: number) => {
+    if (document.hidden || settings.current.paused || settings.current.original)
+      audio.current.silencePads();
+    else
+      audio.current.drivePads(mask);
+  }, [settings]);
+
   const receivePads = useCallback((mask: number) => {
     performing.current = mask !== 0;
     if (pressureMask.current !== mask) {
       pressureMask.current = mask;
       setPads(mask);
     }
-    if (!mask) audio.current.silence();
-  }, []);
+    if (activeInput.current === 'pressure') playPads(mask);
+  }, [playPads]);
 
   const stopInput = useCallback(() => {
     controller.current?.abort();
+    activeInput.current = null;
+    audio.current.silence();
     receivePads(0);
     setPadStates([]);
     setPadLevels([]);
@@ -110,6 +120,8 @@ export function useMotionInstrument(
   const startInput = useCallback(
     (next: InputSource) => {
       controller.current?.abort();
+      activeInput.current = next;
+      audio.current.silence();
       receivePads(0);
       setPadStates([]);
       setPadLevels([]);
@@ -174,6 +186,10 @@ export function useMotionInstrument(
 
   const driveSound = useCallback(
     (strength: number) => {
+      if (activeInput.current === 'pressure') {
+        playPads(pressureMask.current);
+        return;
+      }
       audio.current.drive(
         !performing.current ||
           document.hidden ||
@@ -183,11 +199,12 @@ export function useMotionInstrument(
           : strength,
       );
     },
-    [settings],
+    [playPads, settings],
   );
   const impactSound = useCallback(
     (strength: number) => {
       if (
+        activeInput.current !== 'pressure' &&
         performing.current &&
         !settings.current.paused &&
         !settings.current.original

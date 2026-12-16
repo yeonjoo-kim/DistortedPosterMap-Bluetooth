@@ -848,6 +848,7 @@ button {
   border-radius: 6px;
   border: 1px solid currentColor;
 }
+.pressure-pads small { display: block; font-size: 0.8em; }
 .pressure-pads [data-pressed='true'] {
   background: #f6ffbd;
   color: #192013;

@@ -13,7 +13,7 @@ import { CropDialog } from './CropDialog';
 import { extractElements, loadPoster } from './lib/extract';
 import { exportPieces, exportPoster } from './lib/export';
 import { PosterPhysics } from './lib/physics';
-import { PRESSURE_PAD_COUNT } from './lib/pressurePads';
+import { PAD_DRUMS } from './lib/instrument';
 import { PressureReadings } from './PressureReadings';
 import { BODY_LINKS, PART_COLORS } from './lib/body';
 import { DEFAULT_SETTINGS } from './lib/types';
@@ -506,9 +506,14 @@ export default function App() {
                   )}
                 </div>
                 <div className="pressure-pads" role="group" aria-label="Pressure pad states">
-                  {Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => {
+                  {PAD_DRUMS.map(({ name }, pad) => {
                     const pressed = Boolean(input.pads & (1 << pad));
-                    return <span key={pad} role="img" data-pressed={pressed} aria-label={`Pad ${pad + 1} ${pressed ? 'pressed' : 'released'}`}>{pad + 1}</span>;
+                    return (
+                      <span key={name} role="img" data-pressed={pressed}
+                        aria-label={`Pad ${pad + 1} ${name} ${pressed ? 'pressed' : 'released'}`}>
+                        {pad + 1}<small>{name}</small>
+                      </span>
+                    );
                   })}
                 </div>
                 <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />
