@@ -18,6 +18,7 @@ export type PadInstrument = {
 } & ({ interval: number; sustain?: never } | { sustain: number; interval?: never });
 
 const beat = 60 / 130;
+const subBassGain = 3;
 
 export const PAD_INSTRUMENTS = {
   kick: {
@@ -104,9 +105,9 @@ export const PAD_INSTRUMENTS = {
   subBass: {
     name: 'Sub Bass', family: 'Synthesizers', sustain: 0.29, decay: 0.40, attack: 0.022,
     tones: [
-      { type: 'sine', start: 55, level: 0.72 },
-      { type: 'triangle', start: 110, level: 0.30 },
-      { type: 'sine', start: 165, level: 0.15 },
+      { type: 'sine', start: 55, level: 0.72 * subBassGain },
+      { type: 'triangle', start: 110, level: 0.30 * subBassGain },
+      { type: 'sine', start: 165, level: 0.15 * subBassGain },
     ],
   },
   rollingBass: {
