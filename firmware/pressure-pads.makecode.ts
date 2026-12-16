@@ -1,6 +1,6 @@
 // Paste into the JavaScript editor at makecode.microbit.org after adding Bluetooth.
 const pressurePins = [AnalogPin.P0, AnalogPin.P1, AnalogPin.P2, AnalogPin.P4]
-const readingDigits = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+const readings = [0, 0, 0, 0]
 const pressed = [false, false, false, false]
 // Tune these per sensor after measuring the rest and pressed ADC values.
 const pressAt = [200, 200, 200, 200]
@@ -8,12 +8,14 @@ const releaseAt = [150, 150, 150, 150]
 let connected = false
 let lastFrame = ""
 let lastSent = 0
+let lastDiagnostic = 0
 
 // P4 is shared with the LED matrix.
 led.enable(false)
 bluetooth.onBluetoothConnected(function () {
     connected = true
     lastFrame = ""
+    lastDiagnostic = input.runningTime()
 })
 bluetooth.onBluetoothDisconnected(function () {
     connected = false
@@ -22,22 +24,26 @@ bluetooth.startUartService()
 
 basic.forever(function () {
     let frame = ""
-    let readings = ""
     for (let pad = 0; pad < pressurePins.length; pad++) {
-        const reading = Math.max(0, Math.min(1023, pins.analogReadPin(pressurePins[pad])))
+        const reading = pins.analogReadPin(pressurePins[pad])
+        readings[pad] = reading
         if (pressed[pad] && reading <= releaseAt[pad]) {
             pressed[pad] = false
         } else if (!pressed[pad] && reading >= pressAt[pad]) {
             pressed[pad] = true
         }
         frame += pressed[pad] ? "1" : "0"
-        readings += readingDigits.charAt(reading >> 5) + readingDigits.charAt(reading & 31)
     }
     const now = input.runningTime()
     if (connected && (frame !== lastFrame || now - lastSent >= 100)) {
-        bluetooth.uartWriteString(frame + ":" + readings + "\n")
+        bluetooth.uartWriteString(frame + "\n")
         lastFrame = frame
         lastSent = now
+    }
+    if (connected && now - lastDiagnostic >= 500) {
+        // Transmit diagnostics separately so the original state packet always goes first.
+        bluetooth.uartWriteString("R:" + readings[0] + "," + readings[1] + "," + readings[2] + "," + readings[3] + "\n")
+        lastDiagnostic = now
     }
     basic.pause(20)
 })

@@ -32,7 +32,7 @@ type Gatt = NonNullable<BluetoothDevice['gatt']>;
 const connectionOwners = new WeakMap<Gatt, AbortSignal>();
 
 export const PRESSURE_PAD_COUNT = 4;
-const MAX_FRAME_LENGTH = 13;
+const MAX_FRAME_LENGTH = 21;
 
 export function parsePressureFrame(line: string) {
   const frame = /^([01]{4})(?::([0-9A-V]{8}))?$/.exec(line);
@@ -45,6 +45,13 @@ export function parsePressureFrame(line: string) {
     if (readings) levels?.push(Number.parseInt(readings.slice(pad * 2, pad * 2 + 2), 32));
   }
   return { mask, levels };
+}
+
+export function parsePressureReadings(line: string) {
+  const frame = /^R:(\d{1,4}),(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(line);
+  if (!frame) return null;
+  const readings = frame.slice(1).map(Number);
+  return readings.every((value) => value <= 1023) ? readings : null;
 }
 
 export async function startPressurePads(
@@ -90,12 +97,17 @@ export async function startPressurePads(
     for (let index = 0; index < bytes.byteLength; index++) {
       const byte = bytes.getUint8(index);
       if (byte === 10) {
-        const sample = discard ? null : parsePressureFrame(line);
+        const received = discard ? '' : line;
         line = '';
         discard = false;
-        if (!sample) continue;
+        const sample = parsePressureFrame(received);
+        if (!sample) {
+          const readings = parsePressureReadings(received);
+          if (readings) onLevels?.(readings);
+          continue;
+        }
         onMask(sample.mask);
-        onLevels?.(sample.levels);
+        if (sample.levels) onLevels?.(sample.levels);
         expectFrame();
         if (!streaming) {
           clearTimeout(setupTimer);

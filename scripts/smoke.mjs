@@ -278,11 +278,26 @@ try {
   });
   await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
   assert.equal(await pressure.locator('.studio.is-distorting').count(), 0);
-  await pressure.evaluate(() => window.sendPadFrame('0010:02006A01\n'));
+  await pressure.evaluate(() => {
+    window.sendPadFrame('0010\nR:2,0,');
+    window.sendPadFrame('202,1\n');
+  });
   await padState('0010');
   await pressure.getByText('Sensor readings', { exact: true }).click();
   assert.deepEqual(await pressure.locator('.pressure-diagnostics output').allTextContents(), ['2', '0', '202', '1']);
-  await pressure.evaluate(() => window.sendPadFrame('0001:000107VV\n'));
+  await pressure.evaluate(() => {
+    window.sendPadFrame('R:1023,1023,1023,102');
+    window.sendPadFrame('3\n');
+  });
+  await pressure.waitForFunction(
+    () => Array.from(document.querySelectorAll('.pressure-diagnostics output')).every((value) => value.textContent === '1023'),
+  );
+  await padState('0010');
+  await pressure.evaluate(() => {
+    window.sendPadFrame('0001\n');
+    window.sendPadFrame('R:0,1,7,1023\n');
+    window.sendPadFrame('0001\n');
+  });
   await padState('0001');
   assert.deepEqual(await pressure.locator('.pressure-diagnostics output').allTextContents(), ['0', '1', '7', '1023']);
   await pressure.evaluate(() => window.sendPadFrame('1111\n'));

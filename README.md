@@ -49,7 +49,7 @@ Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad
 
 ### Connect a micro:bit V2 directly in Chrome
 
-1. Download the [V2 direct-connect firmware ZIP](https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-chrome-readings.zip) and extract it on your computer. Copy `pressure-pads-v2-chrome-readings.hex` to the `MICROBIT` USB drive. Wait until the rear USB activity light stops flashing. Leave the board powered and let it start normally. The front LED matrix stays off to free P4.
+1. Download the [V2 direct-connect firmware ZIP](https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-chrome-readings.zip) and extract it on your computer. Copy `pressure-pads-v2-chrome-readings-r2.hex` to the `MICROBIT` USB drive. Wait until the rear USB activity light stops flashing. Leave the board powered and let it start normally. The front LED matrix stays off to free P4.
 2. In Chrome, open the poster site and upload and crop a poster. Select **Setting → Motion detection → Bluetooth Pressure Pads**, choose **BBC micro:bit** in Chrome’s picker, and click **Connect**. On Mac, if Chrome has been denied Bluetooth access, allow it in **Apple menu → System Settings → Privacy & Security → Bluetooth**, restart Chrome, and try again.
 3. The site displays **micro:bit connected** once it starts receiving pad readings. Each pad drives the poster while held. Releasing a pad ends its force independently. A lost connection or 750 ms without readings clears all inputs.
 
@@ -68,7 +68,7 @@ If the browser opens the HEX as text, download and extract the [firmware ZIP](fi
 
 Use the expansion board’s pin labels or pinout chart. The firmware reads micro:bit **P2** for Pad 3 and **P4** for Pad 4. An expansion board’s port number may differ from the micro:bit pin it exposes. For troubleshooting, open **Sensor readings** in the Bluetooth panel. The V2 direct-connect firmware reports raw ADC values from 0 to 1023 beside the pin names. Record the four readings at rest, while holding Pad 3 alone, and while holding Pad 4 alone. The current firmware presses a channel at 200 and releases it at 150.
 
-The Bluetooth UART sends a complete four-bit state as four ASCII digits in pad order followed by LF, for example `1010\n` for pads 1 and 3. It sends immediately on a change and repeats the current state about every 100 ms. Custom firmware can use the same format. V2 direct-connect firmware appends a colon and four two-digit base-32 ADC values before the newline. The site also accepts the four-digit frames from earlier firmware.
+The Bluetooth UART sends a complete four-bit state as four ASCII digits in pad order followed by LF, for example `1010\n` for pads 1 and 3. It sends immediately on a change and repeats the current state about every 100 ms. Custom firmware can use the same format. V2 direct-connect firmware sends a separate diagnostic line starting with `R:` followed by four comma-separated ADC values. The site also accepts the combined status and ADC lines from the first diagnostic firmware.
 
 ## Extraction and motion
 

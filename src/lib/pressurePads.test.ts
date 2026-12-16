@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parsePressureFrame, startPressurePads } from './pressurePads';
+import { parsePressureFrame, parsePressureReadings, startPressurePads } from './pressurePads';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -12,6 +12,13 @@ function withBluetooth(requestDevice: () => Promise<unknown>) {
 }
 
 describe('pressure pad frames', () => {
+  it('recognizes diagnostic packets independently of pad states', () => {
+    expect(parsePressureFrame('R:1023,1023,1023,1023')).toBeNull();
+    expect(parsePressureReadings('R:1023,0,3,10')).toEqual([1023, 0, 3, 10]);
+    expect(parsePressureReadings('R:0,0,0,1024')).toBeNull();
+    expect(parsePressureReadings('R:0,0,0')).toBeNull();
+  });
+
   it('keeps pads 3 and 4 independent with or without raw diagnostics', () => {
     expect(parsePressureFrame('0010')).toEqual({ mask: 4, levels: null });
     expect(parsePressureFrame('0001')).toEqual({ mask: 8, levels: null });
