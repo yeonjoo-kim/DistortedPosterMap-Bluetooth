@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  Activity,
   Grip,
   Pause,
   Play,
@@ -11,14 +9,11 @@ import {
 } from 'lucide-react';
 import { CropDialog } from './CropDialog';
 import { extractElements, loadPoster } from './lib/extract';
-import { exportPieces, exportPoster } from './lib/export';
 import { PosterPhysics } from './lib/physics';
 import { isPadInstrument, PAD_INSTRUMENTS } from './lib/padInstruments';
-import { PressureReadings } from './PressureReadings';
-import { BODY_LINKS, PART_COLORS } from './lib/body';
 import { DEFAULT_SETTINGS } from './lib/types';
-import type { Point, PosterAsset, Settings, Telemetry } from './lib/types';
-import { useMotionInstrument } from './useMotionInstrument';
+import type { Point, PosterAsset, Settings } from './lib/types';
+import { usePressureInstrument } from './usePressureInstrument';
 
 const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map((family) => (
   <optgroup key={family} label={family}>
@@ -28,31 +23,15 @@ const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map(
   </optgroup>
 ));
 
-const empty: Telemetry = {
-  elements: [],
-  energy: 0,
-  active: false,
-  impact: 0,
-  deformation: 0,
-  fragments: 0,
-  fractures: 0,
-};
 export default function App() {
-  const [asset, setAsset] = useState<PosterAsset | null>(null),
-    [name, setName] = useState('poster');
+  const [asset, setAsset] = useState<PosterAsset | null>(null);
   const [loading, setLoading] = useState(false),
-    [saving, setSaving] = useState(false),
     [notice, setNotice] = useState('');
   const [about, setAbout] = useState(false),
-    [showReadings, setShowReadings] = useState(false),
-    [chooseInput, setChooseInput] = useState(false),
     [isDragging, setIsDragging] = useState(false);
   const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS }),
-    [telemetry, setTelemetry] = useState(empty);
-  const [menu, setMenu] = useState<'setting' | 'motion' | 'download' | null>(null);
-  const [menuPosition, setMenuPosition] = useState({ left: 12, top: 12 }),
-    [dropActive, setDropActive] = useState(false),
-    [videoRatio, setVideoRatio] = useState(16 / 9);
+    [isPerforming, setIsPerforming] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const [pendingPoster, setPendingPoster] = useState<{ asset: PosterAsset; name: string } | null>(null);
   const previewRef = useRef<HTMLElement>(null), tapeRefs = useRef<(HTMLImageElement | null)[]>([]);
   const fileRef = useRef<HTMLInputElement>(null),
@@ -60,17 +39,13 @@ export default function App() {
     paperRef = useRef<HTMLDivElement>(null);
   const wordmarkRef = useRef<HTMLSpanElement>(null),
     aboutRef = useRef<HTMLButtonElement>(null),
-    panelRef = useRef<HTMLDivElement>(null),
-    menuRef = useRef<HTMLDivElement>(null);
-  const menuTrigger = useRef<HTMLButtonElement | null>(null),
-    engineRef = useRef<PosterPhysics | null>(null),
+    panelRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<PosterPhysics | null>(null),
     settingsRef = useRef(settings),
     loadId = useRef(0);
   const projection = useRef({ left: 0, top: 0, scale: 1, ratio: 1 }),
     hovered = useRef(false),
-    panelPlaced = useRef(false),
-    held = useRef(false),
-    menuOpen = useRef(menu);
+    held = useRef(false);
   const drag = useRef<{
     id: number;
     x: number;
@@ -78,35 +53,21 @@ export default function App() {
     position: Point;
   } | null>(null);
   settingsRef.current = settings;
-  menuOpen.current = menu;
-  const input = useMotionInstrument(engineRef, settingsRef, setNotice);
-  const { driveSound, impactSound, pressureMask } = input;
-  const font = telemetry.active ? 'MetaAccanthisAlternate' : 'MetaAccanthis';
+  const input = usePressureInstrument(settingsRef, setNotice);
+  const { driveSound, pressureMask, pressureLevels } = input;
+  const font = isPerforming ? 'MetaAccanthisAlternate' : 'MetaAccanthis';
 
   const fixtureNodes = () => [
     { id: 'wordmark', node: wordmarkRef.current },
     { id: 'about', node: aboutRef.current },
     { id: 'adjust-box', node: panelRef.current },
-    { id: 'camera-preview', node: previewRef.current },
+    { id: 'pressure-panel', node: previewRef.current },
     ...tapeRefs.current.map((node, i) => ({ id: `tape-${i}`, node })),
   ];
-  function togglePath() {
-    const active = settings.showPaths && settings.blackPaths;
-    setShowReadings(false);
-    setSettings((state) => ({ ...state, showPaths: !active, blackPaths: true, showLabels: false }));
-  }
-  function toggleData() {
-    setShowReadings(!showReadings);
-    setSettings((state) => ({ ...state, showPaths: !showReadings, blackPaths: false, showLabels: false }));
-  }
   function holdPanel() {
     const engine = engineRef.current;
     if (!engine) return;
-    const hold =
-      panelPlaced.current ||
-      hovered.current ||
-      !!drag.current ||
-      !!menuOpen.current;
+    const hold = hovered.current || !!drag.current;
     if (hold && !held.current) {
       engine.beginFixtureDrag('adjust-box');
       held.current = true;
@@ -117,13 +78,9 @@ export default function App() {
     }
   }
   useEffect(() => {
-    holdPanel();
-  }, [menu]);
-  useEffect(() => {
     if (!asset || !canvasRef.current) return;
     const engine = new PosterPhysics(asset, settingsRef.current);
     engineRef.current = engine;
-    engine.onImpact = impactSound;
     held.current = false;
     const canvas = canvasRef.current,
       ctx = canvas.getContext('2d')!;
@@ -135,8 +92,6 @@ export default function App() {
       projection.current = { left: paper.left, top: paper.top, scale, ratio };
       canvas.width = innerWidth * ratio;
       canvas.height = innerHeight * ratio;
-      engine.annotationScale = 1 / scale;
-      engine.annotationLimit = innerWidth < 700 ? 6 : 12;
       engine.setBounds({
         x: -paper.left / scale,
         y: -paper.top / scale,
@@ -175,7 +130,7 @@ export default function App() {
         node.style.transform = '';
         const box = node.getBoundingClientRect(), { left, top, scale } = projection.current;
         node.style.transform = transform;
-        engine.resizeFixture(node === previewRef.current ? 'camera-preview' : 'adjust-box', {
+        engine.resizeFixture(node === previewRef.current ? 'pressure-panel' : 'adjust-box', {
           x: (box.left + box.width / 2 - left) / scale,
           y: (box.top + box.height / 2 - top) / scale,
           width: box.width / scale, height: box.height / scale,
@@ -184,12 +139,10 @@ export default function App() {
     });
     if (previewRef.current) fixtureObserver.observe(previewRef.current);
     if (panelRef.current) fixtureObserver.observe(panelRef.current);
-    let frame = 0,
-      last = performance.now(),
-      lastUi = 0;
+    let frame = 0, last = performance.now(), wasActive = false;
     const render = (now: number) => {
       engine.settings = settingsRef.current;
-      engine.update(now - last, pressureMask.current);
+      engine.update(now - last, pressureMask.current, pressureLevels.current);
       last = now;
       const { left, top, scale, ratio } = projection.current;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -210,11 +163,10 @@ export default function App() {
             node.style.transform = `translate(${(fixture.body.position.x - fixture.origin.x) * scale}px,${(fixture.body.position.y - fixture.origin.y) * scale}px) rotate(${fixture.body.angle}rad)`;
         },
       );
-      driveSound(engine.energy);
-      if (now - lastUi > 110) {
-        const data = engine.telemetry();
-        setTelemetry(data);
-        lastUi = now;
+      driveSound();
+      if (engine.active !== wasActive) {
+        wasActive = engine.active;
+        setIsPerforming(wasActive);
       }
       frame = requestAnimationFrame(render);
     };
@@ -231,46 +183,8 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [asset, driveSound, impactSound, pressureMask]);
+  }, [asset, driveSound, pressureMask, pressureLevels]);
 
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current
-      ?.querySelector<HTMLButtonElement>('[role="menuitem"]')
-      ?.focus();
-    const outside = (event: globalThis.PointerEvent) => {
-      if (
-        !panelRef.current?.contains(event.target as Node) &&
-        !menuRef.current?.contains(event.target as Node)
-      )
-        setMenu(null);
-    };
-    const keyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenu(null);
-        menuTrigger.current?.focus();
-      }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        const buttons = [
-            ...(menuRef.current?.querySelectorAll<HTMLButtonElement>(
-              '[role="menuitem"]',
-            ) ?? []),
-          ],
-          i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        buttons[
-          (i + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
-            buttons.length
-        ]?.focus();
-        event.preventDefault();
-      }
-    };
-    window.addEventListener('pointerdown', outside);
-    window.addEventListener('keydown', keyboard);
-    return () => {
-      window.removeEventListener('pointerdown', outside);
-      window.removeEventListener('keydown', keyboard);
-    };
-  }, [menu]);
   useEffect(() => {
     if (!about) return;
     const keyboard = (event: KeyboardEvent) => {
@@ -293,8 +207,6 @@ export default function App() {
     const id = ++loadId.current;
     setLoading(true);
     setNotice('');
-    setMenu(null);
-    input.stopInput();
     try {
       const next = await loadPoster(file, 'normal');
       if (id !== loadId.current) return;
@@ -312,46 +224,13 @@ export default function App() {
   }
   function useCrop(source: HTMLCanvasElement) {
     if (!pendingPoster) return;
+    if (input.status.state !== 'connected' && input.status.state !== 'requesting') input.startInput();
     const next = extractElements(source, 'normal');
     next.pageCount = pendingPoster.asset.pageCount;
-    panelPlaced.current = false;
-    setTelemetry(empty);
-    setName(pendingPoster.name);
+    setIsPerforming(false);
     setAsset(next);
     setPendingPoster(null);
-    setShowReadings(false);
     setSettings({ ...DEFAULT_SETTINGS });
-  }
-  useEffect(() => {
-    if (!asset) return;
-    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches);
-    if (mobile) setChooseInput(true);
-    else input.startInput('body');
-  }, [asset, input.startInput]);
-  async function download(format: 'jpg' | 'pdf' | 'pieces') {
-    const engine = engineRef.current;
-    if (!engine) return;
-    setMenu(null);
-    setSaving(true);
-    setNotice('');
-    try {
-      if (format === 'pieces') await exportPieces(engine, name);
-      else await exportPoster(engine, format, name, settings.showPaths, 2);
-    } catch {
-      setNotice('Unable to export this poster. Please try again.');
-    } finally {
-      setSaving(false);
-    }
-  }
-  function toggleMenu(next: 'setting' | 'motion' | 'download', button: HTMLButtonElement) {
-    const box = button.getBoundingClientRect();
-    menuTrigger.current = button;
-    setMenuPosition({
-      left: Math.max(12, Math.min(innerWidth - 292, box.right - 280)),
-      top: Math.max(12, Math.min(innerHeight - 330, box.top - 285)),
-    });
-    setMenu(menu === next ? null : next);
   }
   function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
@@ -363,7 +242,6 @@ export default function App() {
     const position = engineRef.current?.beginFixtureDrag('adjust-box');
     if (!position) return;
     event.preventDefault();
-    panelPlaced.current = true;
     held.current = true;
     drag.current = {
       id: event.pointerId,
@@ -387,17 +265,14 @@ export default function App() {
   function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
     if (drag.current?.id !== event.pointerId) return;
     drag.current = null;
-    panelPlaced.current = true;
     setIsDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
     holdPanel();
   }
-  const body = input.sample?.body,
-    nodes = new Map(body?.nodes.map((node) => [node.id, node]) ?? []);
   return (
     <main
-      className={`studio ${asset ? 'has-poster' : 'is-empty'} ${telemetry.active ? 'is-distorting' : ''}`}
+      className={`studio ${asset ? 'has-poster' : 'is-empty'} ${isPerforming ? 'is-distorting' : ''}`}
       style={{ '--active-font': font } as CSSProperties}
     >
       <span ref={wordmarkRef} className="wordmark">
@@ -483,119 +358,62 @@ export default function App() {
           <aside
             ref={previewRef}
             className="input-preview"
-            onPointerEnter={() => engineRef.current?.beginFixtureDrag('camera-preview')}
-            onPointerLeave={() => engineRef.current?.endFixtureDrag('camera-preview')}
-            aria-label="Motion input"
-            style={{ '--video-ratio': videoRatio } as CSSProperties}
-            data-source={input.source}
-            data-testid="motion-status"
+            onPointerEnter={() => engineRef.current?.beginFixtureDrag('pressure-panel')}
+            onPointerLeave={() => engineRef.current?.endFixtureDrag('pressure-panel')}
+            aria-label="Bluetooth pressure pads"
+            data-source="pressure"
+            data-testid="pressure-status"
             data-state={input.status.state}
           >
-            {input.source === 'pressure' && (
-              <div className="pressure-input">
-                <div className="input-heading">
-                  <div>
-                    <span role="status">{input.status.message}</span>
-                    {input.status.state !== 'connected' && (
-                      <a
-                        className="pressure-setup-link"
-                        href="https://github.com/yeonjoo-kim/DistortedPosterMap-Bluetooth#connect-a-microbit-v2-directly-in-chrome"
-                        target="_blank"
-                        rel="noreferrer"
-                      >Bluetooth setup</a>
-                    )}
-                  </div>
-                  {input.status.state === 'connected' ? (
-                    <button onClick={input.stopInput}>Disconnect</button>
-                  ) : input.status.state === 'requesting' ? (
-                    <button onClick={input.stopInput}>Cancel</button>
-                  ) : (
-                    <button onClick={() => input.startInput('pressure')}>Reconnect</button>
+            <div className="pressure-input">
+              <div className="input-heading">
+                <div>
+                  <strong>Pressure Pads</strong>
+                  <span className="pressure-status" role="status">{input.status.message}</span>
+                  {input.status.state !== 'connected' && (
+                    <a
+                      className="pressure-setup-link"
+                      href="https://github.com/yeonjoo-kim/DistortedPosterMap-Bluetooth#connect-a-microbit-v2-directly-in-chrome"
+                      target="_blank"
+                      rel="noreferrer"
+                    >Bluetooth setup</a>
                   )}
                 </div>
-                <div className="pressure-pads" role="group" aria-label="Pressure pad states">
-                  {input.padInstruments.map((instrument, pad) => {
-                    const { name } = PAD_INSTRUMENTS[instrument];
-                    const pressed = Boolean(input.pads & (1 << pad));
-                    return (
-                      <span key={pad} role="img" data-pressed={pressed}
-                        aria-label={`Pad ${pad + 1} ${name} ${pressed ? 'pressed' : 'released'}`}>
-                        {pad + 1}<small>{name}</small>
-                      </span>
-                    );
-                  })}
-                </div>
-                <details className="pad-sounds">
-                  <summary>Pad sounds</summary>
-                  <div className="pad-sound-selects">
-                    {input.padInstruments.map((instrument, pad) => (
-                      <label key={pad}>
-                        Pad {pad + 1}
-                        <select value={instrument} onChange={({ currentTarget: { value } }) => {
-                          if (isPadInstrument(value)) input.selectPadInstrument(pad, value);
-                        }}>
-                          {padSoundOptions}
-                        </select>
-                      </label>
-                    ))}
-                  </div>
-                </details>
-                <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />
+                {input.status.state === 'connected' ? (
+                  <button onClick={input.stopInput}>Disconnect</button>
+                ) : input.status.state === 'requesting' ? (
+                  <button onClick={input.stopInput}>Cancel</button>
+                ) : (
+                  <button onClick={input.startInput}>Reconnect</button>
+                )}
               </div>
-            )}
-            <div className="video-window">
-              <video
-                ref={input.videoRef}
-                autoPlay
-                muted
-                playsInline
-                onLoadedMetadata={(event) => {
-                  const v = event.currentTarget;
-                  if (v.videoHeight)
-                    setVideoRatio(v.videoWidth / v.videoHeight);
-                }}
-                className={
-                  input.source === 'body'
-                    ? 'mirrored'
-                    : input.source === 'camera'
-                      ? 'camera-visible'
-                      : ''
-                }
-                aria-label="Camera preview"
-              />
-              {showReadings && input.source === 'body' && body && (
-                <svg
-                  className="node-overlay"
-                  viewBox={`0 0 ${videoRatio} 1`}
-                  preserveAspectRatio="xMidYMid meet"
-                  aria-label="Tracked body nodes"
-                >
-                  {BODY_LINKS.map(([a, b]) => {
-                    const first = nodes.get(a),
-                      second = nodes.get(b);
-                    return first && second ? (
-                      <line
-                        key={`${a}-${b}`}
-                        x1={(1 - first.x) * videoRatio}
-                        y1={first.y}
-                        x2={(1 - second.x) * videoRatio}
-                        y2={second.y}
-                        stroke={PART_COLORS[first.part]}
-                      />
-                    ) : null;
-                  })}
-                  {body.nodes.map((node) => (
-                    <circle
-                      key={node.id}
-                      data-part={node.part}
-                      cx={(1 - node.x) * videoRatio}
-                      cy={node.y}
-                      r={node.strength > 0.35 ? 0.007 : 0.0045}
-                      fill={PART_COLORS[node.part]}
-                    />
+              <div className="pressure-pads" role="group" aria-label="Pressure pad states">
+                {input.padInstruments.map((instrument, pad) => {
+                  const { name } = PAD_INSTRUMENTS[instrument];
+                  const pressed = Boolean(input.pads & (1 << pad));
+                  return (
+                    <span key={pad} role="img" data-pressed={pressed}
+                      aria-label={`Pad ${pad + 1} ${name} ${pressed ? 'pressed' : 'released'}`}>
+                      {pad + 1} ({pad === 3 ? input.pad4Pin : `P${pad}`})<small>{name}</small>
+                    </span>
+                  );
+                })}
+              </div>
+              <details className="pad-sounds">
+                <summary>Pad sounds</summary>
+                <div className="pad-sound-selects">
+                  {input.padInstruments.map((instrument, pad) => (
+                    <label key={pad}>
+                      Pad {pad + 1}
+                      <select value={instrument} onChange={({ currentTarget: { value } }) => {
+                        if (isPadInstrument(value)) input.selectPadInstrument(pad, value);
+                      }}>
+                        {padSoundOptions}
+                      </select>
+                    </label>
                   ))}
-                </svg>
-              )}
+                </div>
+              </details>
             </div>
           </aside>
           <div
@@ -610,10 +428,11 @@ export default function App() {
               const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
               if (!offset) return;
               event.preventDefault();
-              panelPlaced.current = true;
               const engine = engineRef.current, position = engine?.beginFixtureDrag('adjust-box');
               if (engine && position) { held.current = true; const step = (event.shiftKey ? 40 : 10) / projection.current.scale;
-                engine.moveFixture('adjust-box', { x: position.x + offset[0] * step, y: position.y + offset[1] * step }); }
+                engine.moveFixture('adjust-box', { x: position.x + offset[0] * step, y: position.y + offset[1] * step });
+                holdPanel();
+              }
             }}
             onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) endDrag(event); }}
             onPointerDown={startDrag}
@@ -630,81 +449,21 @@ export default function App() {
             }}
           >
             <span className="panel-grip" data-drag-handle aria-hidden="true"><Grip size={16} /></span>
-            {showReadings && (
-              <div className="panel-data" aria-label="Motion data">
-                <div className="part-presence" aria-label="Detected body parts">
-                  {input.source === 'body' ? Object.keys(PART_COLORS).map((part) => {
-                    const reading = body?.parts.find((value) => value.part === part);
-                    return <span key={part} data-detected={!!reading?.detected} data-part={part}
-                      style={{ '--part-color': PART_COLORS[part as keyof typeof PART_COLORS] } as CSSProperties}>
-                      {part} {reading?.detected ? `${Math.round(reading.strength * 100)}%` : '—'}
-                    </span>;
-                  }) : input.source === 'sensor' && input.sample?.confidence
-                    ? <span data-detected="true">Motion {Math.round(input.sample.strength * 100)}%</span> : null}
-                </div>
-              </div>
-            )}
             <div className="panel-controls">
-              <button className="download-button" aria-label="Path" aria-pressed={settings.showPaths && settings.blackPaths} onClick={togglePath}>Path</button>
-              <button className="download-button" aria-label="Data" aria-pressed={showReadings} onClick={toggleData}>Data</button>
-              <button className="download-button" aria-label="Download" aria-expanded={menu === 'download'} aria-haspopup="menu" disabled={saving}
-                onClick={(event) => toggleMenu('download', event.currentTarget)}>{saving ? 'Saving…' : 'Download'}</button>
-              <button className="icon-button" aria-label={settings.paused ? 'Resume motion' : 'Pause motion'}
+              <button className="icon-button" aria-label={settings.paused ? 'Resume' : 'Pause'}
                 aria-pressed={settings.paused} onClick={() => setSettings((state) => ({ ...state, paused: !state.paused }))}>
                 {settings.paused ? <Play size={23} strokeWidth={1.5} /> : <Pause size={23} strokeWidth={1.5} />}
               </button>
-              <button className="icon-button" aria-label="Setting" title="Movement and sound settings" aria-expanded={menu === 'setting' || menu === 'motion'} aria-haspopup="menu"
-                onClick={(event) => toggleMenu('setting', event.currentTarget)}><Activity size={26} strokeWidth={1.4} /></button>
-              <button className="restart-button" aria-label="Change poster" title="Choose a new poster" onClick={() => { setMenu(null); fileRef.current?.click(); }}><img src="/design/upload.svg" alt="" /></button>
+              <button className="icon-button" aria-label={input.sound === 'running' ? 'Mute sound' : 'Unmute sound'}
+                aria-pressed={input.sound !== 'running'} onClick={input.toggleSound}>
+                {input.sound === 'running' ? <Volume2 size={22} /> : <VolumeX size={22} />}
+              </button>
+              <button className="restart-button" aria-label="Change poster" title="Choose a new poster" onClick={() => fileRef.current?.click()}><img src="/design/upload.svg" alt="" /></button>
             </div>
           </div>
         </>
       )}
-      {menu &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className="floating-menu"
-            style={{ ...menuPosition, '--active-font': font } as CSSProperties}
-          >
-            {menu === 'download' ? (
-              <div className="popover" role="menu" aria-label="Download format">
-                {(['jpg', 'pdf', 'pieces'] as const).map((format) => (
-                  <button
-                    role="menuitem"
-                    key={format}
-                    onClick={() => void download(format)}
-                  >
-                    {format === 'pieces' ? 'Separate PNGs · ZIP' : format.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            ) : menu === 'setting' ? (
-              <div className="popover" role="menu" aria-label="Settings">
-                <button role="menuitem" onClick={input.toggleSound}>
-                  {input.sound === 'running' ? <Volume2 size={18} /> : <VolumeX size={18} />} Sound {input.sound === 'running' ? 'ON' : 'OFF'}
-                </button>
-                <button role="menuitem" aria-haspopup="menu" onClick={() => setMenu('motion')}>Motion detection</button>
-              </div>
-            ) : (
-              <div className="popover" role="menu" aria-label="Motion input options">
-                <button role="menuitem" onClick={() => { input.startInput('body'); setMenu(null); }}>Body Nodes</button>
-                <button role="menuitem" onClick={() => { input.startInput('sensor'); setMenu(null); }}>Device Motion Sensor</button>
-                <button role="menuitem" onClick={() => { input.startInput('pressure'); setMenu(null); }}>Bluetooth Pressure Pads</button>
-              </div>
-            )}
-          </div>,
-          document.body,
-        )}
       {pendingPoster && <CropDialog key={pendingPoster.name + loadId.current} source={pendingPoster.asset.source} onApply={useCrop} onCancel={() => setPendingPoster(null)} />}
-      {chooseInput && <div className="about-backdrop">
-        <section className="about-dialog input-choice" role="dialog" aria-modal="true" aria-label="Choose motion input">
-          <h1>How will you move?</h1>
-          <button autoFocus className="download-button" onClick={() => { setChooseInput(false); input.startInput('body'); }}>Body Nodes</button>
-          <button className="download-button" onClick={() => { setChooseInput(false); input.startInput('sensor'); }}>Device Motion Sensor</button>
-          <button className="download-button" onClick={() => { setChooseInput(false); input.startInput('pressure'); }}>Bluetooth Pressure Pads</button>
-        </section>
-      </div>}
       {about && (
         <div className="about-backdrop" onClick={() => setAbout(false)}>
           <div

@@ -32,9 +32,7 @@ type Gatt = NonNullable<BluetoothDevice['gatt']>;
 const connectionOwners = new WeakMap<Gatt, AbortSignal>();
 
 export const PRESSURE_PAD_COUNT = 4;
-export const PRESSURE_PLOT_WINDOW = 5_000;
 export type PressurePad4Pin = 'P3' | 'P4';
-export type PressureReading = { at: number; values: number[] };
 const MAX_FRAME_LENGTH = 22;
 
 export function parsePressureFrame(line: string) {
@@ -150,7 +148,7 @@ export async function startPressurePads(
     onStatus({ state: 'stale', message: 'micro:bit disconnected.' });
   }
 
-  onStatus({ state: 'requesting', message: 'Choose the micro:bit in Chrome. If it is missing, see Bluetooth setup.' });
+  onStatus({ state: 'requesting', message: 'Choose your pressure pads (BBC micro:bit) in Chrome.' });
   try {
     // Invoke the browser chooser while the click still grants user activation.
     device = await bluetooth.requestDevice({
@@ -160,7 +158,7 @@ export async function startPressurePads(
     if (signal.aborted) return;
     const gatt = device.gatt;
     if (!gatt) throw new Error('Bluetooth GATT is unavailable.');
-    onStatus({ state: 'requesting', message: 'micro:bit selected. Connecting…' });
+    onStatus({ state: 'requesting', message: 'Pressure pads selected. Connecting…' });
     connectionOwners.set(gatt, signal);
     signal.addEventListener('abort', cleanup, { once: true });
     device.addEventListener('gattserverdisconnected', disconnected);

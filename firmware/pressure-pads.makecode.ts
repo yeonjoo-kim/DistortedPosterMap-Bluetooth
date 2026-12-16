@@ -40,8 +40,8 @@ basic.forever(function () {
         lastFrame = frame
         lastSent = now
     }
-    if (connected && now - lastDiagnostic >= 500) {
-        // Transmit diagnostics separately so the original state packet always goes first.
+    if (connected && now - lastDiagnostic >= (frame === "0000" ? 250 : 55)) {
+        // Transmit pressure levels separately so the original state packet always goes first.
         bluetooth.uartWriteString("R3:" + readings[0] + "," + readings[1] + "," + readings[2] + "," + readings[3] + "\n")
         lastDiagnostic = now
     }

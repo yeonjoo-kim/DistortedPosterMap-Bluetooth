@@ -46,7 +46,7 @@ describe('Bluetooth setup status', () => {
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenLastCalledWith({
       state: 'requesting',
-      message: expect.stringContaining('Bluetooth setup'),
+      message: expect.stringContaining('BBC micro:bit'),
     });
     cancel();
     await setup;

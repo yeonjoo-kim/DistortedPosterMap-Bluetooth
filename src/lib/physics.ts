@@ -71,6 +71,12 @@ export class PosterPhysics {
   private draggingFixtures = new Set<string>();
   private fractureWindow = 0;
   private fractureCooldown = 0;
+  private pressureQueue: Entity[] | null = null;
+  private pressureBackdrop: Entity | null = null;
+  private pressureWork = 0;
+  private nextPressureRelease = 0.008;
+  private nextPressureFracture = 0.64;
+  private nextBackdropFracture = 2.7;
 
   completedTrails: {
     id: string;
@@ -354,37 +360,113 @@ export class PosterPhysics {
     }
   }
 
-  private applyPressurePads(mask: number) {
+  private preparePressureLayout() {
+    // Hold the initial composition in place and let cleared pieces pass through it.
+    const order = [...this.entities].sort((a, b) => a.areaWeight - b.areaWeight);
+    const posterArea = this.asset.width * this.asset.height;
+    const largest = order.at(-1);
+    if (largest && largest.areaWeight >= posterArea * 0.22) {
+      this.pressureBackdrop = order.pop()!;
+      if (!order.length || order[0].areaWeight > posterArea * 0.2) this.nextBackdropFracture = 0.64;
+    }
+    this.pressureQueue = order;
+    for (const entity of this.entities) {
+      if (entity.body.isStatic) entity.body.collisionFilter.mask = 0;
+    }
+  }
+
+  private releasePressurePiece(entity: Entity) {
+    entity.body.collisionFilter.mask = 0xffffffff;
+    Matter.Body.setStatic(entity.body, false);
+  }
+
+  private advancePressureBreakup() {
+    const work = this.pressureWork;
+    const queue = this.pressureQueue!;
+    const backdrop = this.pressureBackdrop;
+    const nextPiece = queue[0];
+    if (nextPiece) {
+      const fraction = nextPiece.areaWeight / (this.asset.width * this.asset.height);
+      const releaseAt = fraction > 0.2 ? Math.max(this.nextPressureRelease, 1 + fraction * 4) : this.nextPressureRelease;
+      if (work >= releaseAt) {
+        queue.shift();
+        this.releasePressurePiece(nextPiece);
+        this.nextPressureRelease = work + 0.25 + fraction * 1.7;
+      }
+    }
+    if (backdrop?.body.isStatic && work >= 8) this.releasePressurePiece(backdrop);
+    if (work < this.nextPressureFracture || this.entities.length >= 650) return;
+
+    if (backdrop && work >= this.nextBackdropFracture && this.canSplit(backdrop)) {
+      const fragments = this.fracture(backdrop, work < 8 ? 0.10 : 0.24, backdrop.body.isStatic);
+      if (fragments) this.pressureBackdrop = fragments.sort((a, b) => b.areaWeight - a.areaWeight)[0];
+      this.nextBackdropFracture = work + 1.2;
+    } else {
+      let candidate: Entity | undefined;
+      for (const piece of this.entities) {
+        if (piece === backdrop || piece.body.isStatic || !this.canSplit(piece)) continue;
+        if (!candidate || piece.areaWeight > candidate.areaWeight) candidate = piece;
+      }
+      if (candidate) this.fracture(candidate, clamp(0.07 + work * 0.006, 0.07, 0.20));
+    }
+    this.nextPressureFracture = work + 0.48;
+  }
+
+  private applyPressurePads(mask: number, levels: readonly number[] | null, dt: number) {
+    if (!this.pressureQueue) this.preparePressureLayout();
+    const strengths = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => {
+      if (!(mask & (1 << pad))) return 0;
+      const level = levels?.[pad];
+      return level === undefined ? 0.58 : 0.18 + 0.82 * Math.sqrt(clamp((level - 150) / 873, 0, 1));
+    });
+    const peak = Math.max(...strengths);
+    this.pressureWork += dt * (peak + (strengths.reduce((sum, strength) => sum + strength, 0) - peak) * 0.24);
     this.active = true;
-    this.energy = Math.max(this.energy, 0.48);
+    this.energy = Math.max(this.energy, peak * 0.8);
     this.lastInput = null;
+    this.advancePressureBreakup();
+
     const { width, height } = this.asset;
-    for (let pad = 0; pad < PRESSURE_PAD_COUNT; pad++) {
-      if (!(mask & (1 << pad))) continue;
+    for (const [pad, strength] of strengths.entries()) {
+      if (!strength) continue;
       const horizontal = pad % 2 ? 1 : -1;
       const vertical = pad < 2 ? -1 : 1;
-      const pulse = Math.cos(this.frame * (0.13 + pad * 0.025) + pad);
+      const pulse = Math.cos(this.frame * (0.14 + pad * 0.031) + pad);
+      const drive = 0.00035 + 0.0058 * strength ** 1.7;
       for (const entity of this.entities) {
+        const { body } = entity;
+        if (body.isStatic) continue;
         const x = entity.origin.x / width - 0.5;
         const y = entity.origin.y / height - 0.5;
-        const weight = clamp(0.55 + horizontal * x + vertical * y, 0.05, 1);
-        const { body } = entity;
-        if (body.isStatic) Matter.Body.setStatic(body, false);
+        const weight = clamp(0.56 + horizontal * x + vertical * y, 0.15, 1);
         if (body.isSleeping) Matter.Sleeping.set(body, false);
-        const force = body.mass * 0.0008 * weight;
+        const force = body.mass * drive * weight;
         Matter.Body.applyForce(body, body.position, {
-          x: horizontal * force * (1 + pulse * 0.55),
-          y: vertical * force * (1 - pulse * 0.55),
+          x: horizontal * force * (1 + pulse * 0.68),
+          y: vertical * force * (1 - pulse * 0.65),
         });
+        body.torque += body.inertia * 0.00009 * strength * weight * pulse;
         entity.warp = Math.min(
           entity.element.width * 0.27 * MATERIAL_MIX.zigzag,
-          entity.warp + weight * (1 + pulse) * 0.12,
+          entity.warp + weight * (1 + pulse) * strength * dt * 27,
         );
+      }
+      for (const { id, body } of this.fixtures) {
+        if (this.draggingFixtures.has(id)) continue;
+        if (body.isStatic) Matter.Body.setStatic(body, false);
+        if (body.isSleeping) Matter.Sleeping.set(body, false);
+        const tape = id.startsWith('tape-');
+        const force = body.mass * drive * (tape ? 0.44 : 0.20);
+        Matter.Body.applyForce(body, body.position, {
+          x: horizontal * force * (0.8 + pulse * 0.55),
+          y: vertical * force * (0.8 - pulse * 0.55),
+        });
+        body.torque += body.inertia * (tape ? 0.000038 : 0.000012) * strength * pulse;
       }
     }
   }
 
-  update(delta: number, pressurePads = 0) {
+  update(delta: number, pressurePads = 0, pressureLevels: readonly number[] | null = null) {
     if (this.settings.paused || this.settings.original) {
       this.fractureWindow = 0;
       this.toBreak.clear();
@@ -397,7 +479,7 @@ export class PosterPhysics {
     this.peakAge += dt;
     this.fractureWindow = Math.max(0, this.fractureWindow - elapsed);
     this.fractureCooldown = Math.max(0, this.fractureCooldown - elapsed);
-    if (pressurePads) this.applyPressurePads(pressurePads);
+    if (pressurePads && dt > 0) this.applyPressurePads(pressurePads, pressureLevels, dt);
     if (!this.active) return;
     this.engine.gravity.y = 0;
     // A weak circulating current keeps released pieces suspended without a downwards bias.
@@ -412,9 +494,20 @@ export class PosterPhysics {
     Matter.Engine.update(this.engine, Math.max(0.1, dt * 1000));
     // Dense fragments can briefly overwhelm the collision solver. Keep controls
     // fully reachable even during those frames.
-    for (const fixture of this.fixtures) this.moveFixture(fixture.id, fixture.body.position);
+    for (const fixture of this.fixtures) {
+      const { body } = fixture;
+      if (this.pressureQueue && !body.isStatic) {
+        if (body.speed > 9) Matter.Body.setSpeed(body, 9);
+        Matter.Body.setAngularVelocity(body, clamp(body.angularVelocity, -0.024, 0.024));
+      }
+      this.moveFixture(fixture.id, body.position);
+    }
     // Count every physics step, independently of the sampled drawing trail.
     for (const entity of this.entities) {
+      if (this.pressureQueue && !entity.body.isStatic) {
+        if (entity.body.speed > 32) Matter.Body.setSpeed(entity.body, 32);
+        Matter.Body.setAngularVelocity(entity.body, clamp(entity.body.angularVelocity, -0.22, 0.22));
+      }
       const position = entity.body.position;
       const step = Math.hypot(
         position.x - entity.previousPosition.x,
@@ -517,7 +610,7 @@ export class PosterPhysics {
       entity.element.height >= 10 && entity.areaWeight >= 90;
   }
 
-  private fracture(entity: Entity) {
+  private fracture(entity: Entity, targetRatio = 0.06, keepCore = false) {
     if (!this.canSplit(entity)) return;
     const { element: el, body } = entity;
     const pad = Math.ceil(entity.warp + 2);
@@ -555,15 +648,17 @@ export class PosterPhysics {
     for (let y = 0; y < texture.height; y += step) for (let x = 0; x < texture.width; x += step)
       total += pixels[(y * texture.width + x) * 4 + 3];
     let best: { normal: Point; offset: number; score: number } | null = null;
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const cut of [0.28, 0.45, 0.65, 0.9, 1.2]) {
+    const cuts = [0.28, 0.45, 0.65, 0.9, 1.2];
+    if (targetRatio > 0.18) cuts.push(0.76, 0.82, 1, 1.05);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const cut of cuts) {
       const normal = { x: sx / texture.width, y: sy / texture.height };
       const offset = cut - (sx < 0 ? 1 : 0) - (sy < 0 ? 1 : 0);
       let chip = 0;
       for (let y = 0; y < texture.height; y += step) for (let x = 0; x < texture.width; x += step)
         if (x * normal.x + y * normal.y <= offset) chip += pixels[(y * texture.width + x) * 4 + 3];
       const ratio = chip / total;
-      if (ratio >= 0.015 && ratio <= 0.18 && (!best || Math.abs(ratio - 0.06) < best.score))
-        best = { normal, offset, score: Math.abs(ratio - 0.06) };
+      if (ratio >= 0.015 && ratio <= Math.max(0.18, targetRatio + 0.08) && (!best || Math.abs(ratio - targetRatio) < best.score))
+        best = { normal, offset, score: Math.abs(ratio - targetRatio) };
     }
     if (!best) { entity.damage = 0; return; }
     const triangles = [clipPolygon(corners, best.normal, best.offset), clipPolygon(corners, best.normal, best.offset, false)];
@@ -678,6 +773,11 @@ export class PosterPhysics {
       });
     }
     if (fragments.length < 2) { entity.damage = 0; return; }
+    if (keepCore) {
+      const core = fragments.reduce((largest, piece) => piece.areaWeight > largest.areaWeight ? piece : largest);
+      Matter.Body.setStatic(core.body, true);
+      core.body.collisionFilter.mask = 0;
+    }
     const totalArea = fragments.reduce((sum, fragment) => sum + fragment.areaWeight, 0);
     fragments.forEach((fragment) => { fragment.areaWeight *= entity.areaWeight / totalArea; });
     this.completedTrails.push({
@@ -694,6 +794,7 @@ export class PosterPhysics {
     this.entities.push(...fragments);
     fragments.forEach((e) => Matter.Composite.add(this.engine.world, e.body));
     if (this.selected === el.id) this.selected = fragments[0].element.id;
+    return fragments;
   }
 
   hitTest(x: number, y: number) {

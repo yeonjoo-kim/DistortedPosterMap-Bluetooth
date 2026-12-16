@@ -18,7 +18,6 @@ export type PadInstrument = {
 } & ({ interval: number; sustain?: never } | { sustain: number; interval?: never });
 
 const beat = 60 / 130;
-const subBassGain = 3;
 
 export const PAD_INSTRUMENTS = {
   kick: {
@@ -40,8 +39,10 @@ export const PAD_INSTRUMENTS = {
   deepKick: {
     name: 'Deep Kick', family: 'Drums and percussion', interval: beat, decay: 0.41,
     tones: [
-      { type: 'sine', start: 122, end: 42, level: 0.79 },
-      { type: 'sine', start: 176, end: 84, level: 0.20 },
+      { type: 'sine', start: 122, end: 42, level: 0.92 },
+      { type: 'triangle', start: 262, end: 108, level: 0.64 },
+      { type: 'triangle', start: 486, end: 171, level: 0.38 },
+      { type: 'sine', start: 782, end: 218, level: 0.24 },
     ],
   },
   dustShaker: {
@@ -105,9 +106,11 @@ export const PAD_INSTRUMENTS = {
   subBass: {
     name: 'Sub Bass', family: 'Synthesizers', sustain: 0.29, decay: 0.40, attack: 0.022,
     tones: [
-      { type: 'sine', start: 55, level: 0.72 * subBassGain },
-      { type: 'triangle', start: 110, level: 0.30 * subBassGain },
-      { type: 'sine', start: 165, level: 0.15 * subBassGain },
+      { type: 'sine', start: 55, level: 1.40 },
+      { type: 'triangle', start: 110, level: 0.86 },
+      { type: 'sine', start: 220, level: 0.64 },
+      { type: 'sine', start: 330, level: 0.42 },
+      { type: 'sine', start: 440, level: 0.28 },
     ],
   },
   rollingBass: {
