@@ -57,6 +57,15 @@ interface Entity {
   };
 }
 
+interface Fixture {
+  id: string;
+  body: Matter.Body;
+  origin: Point;
+  width: number;
+  height: number;
+  chip?: { body: Matter.Body; width: number; height: number; center: Point };
+}
+
 export class PosterPhysics {
   engine = Matter.Engine.create({
     enableSleeping: true,
@@ -77,6 +86,7 @@ export class PosterPhysics {
   private nextPressureRelease = 0.008;
   private nextPressureFracture = 0.64;
   private nextBackdropFracture = 2.7;
+  private nextFixtureFracture = 0;
 
   completedTrails: {
     id: string;
@@ -90,13 +100,7 @@ export class PosterPhysics {
   lastInput: MotionSample | null = null;
   onImpact?: (strength: number) => void;
   bounds = { x: 0, y: 0, width: 0, height: 0 };
-  fixtures: {
-    id: string;
-    body: Matter.Body;
-    origin: Point;
-    width: number;
-    height: number;
-  }[] = [];
+  fixtures: Fixture[] = [];
   private walls: Matter.Body[] = [];
   private toBreak = new Set<Entity>();
   private frame = 0;
@@ -207,22 +211,29 @@ export class PosterPhysics {
       height: number;
     }[],
   ) {
-    this.fixtures.forEach(({ body }) =>
-      Matter.Composite.remove(this.engine.world, body),
-    );
+    const previous = new Map(this.fixtures.map((fixture) => [fixture.id, fixture]));
     this.fixtures = items.map(({ id, x, y, width, height }) => {
+      const existing = previous.get(id);
+      if (existing) {
+        previous.delete(id);
+        this.resizeFixture(id, { x, y, width, height });
+        return existing;
+      }
       const body = Matter.Bodies.rectangle(x, y, width, height, {
         friction: 0.5,
         frictionAir: 0.012,
         restitution: 0.08,
       });
+      if (this.pressureQueue) body.collisionFilter.mask = 0;
       Matter.Body.setStatic(body, true);
+      Matter.Composite.add(this.engine.world, body);
       return { id, body, origin: { x, y }, width, height };
     });
-    Matter.Composite.add(
-      this.engine.world,
-      this.fixtures.map(({ body }) => body),
-    );
+    for (const { id, body, chip } of previous.values()) {
+      Matter.Composite.remove(this.engine.world, body);
+      if (chip) Matter.Composite.remove(this.engine.world, chip.body);
+      this.draggingFixtures.delete(id);
+    }
   }
 
   beginFixtureDrag(id: string) {
@@ -243,30 +254,41 @@ export class PosterPhysics {
     fixture.width = box.width;
     fixture.height = box.height;
     fixture.origin = { x: box.x, y: box.y };
-    Matter.Body.setPosition(fixture.body, { x: box.x + offset.x, y: box.y + offset.y });
+    const position = { x: box.x + offset.x, y: box.y + offset.y };
+    if (offset.x || offset.y || angle) this.moveFixture(id, position);
+    else Matter.Body.setPosition(fixture.body, position);
   }
   moveFixture(id: string, position: Point) {
     const fixture = this.fixtures.find((item) => item.id === id);
     if (!fixture) return;
-    const halfW = (fixture.body.bounds.max.x - fixture.body.bounds.min.x) / 2;
-    const halfH = (fixture.body.bounds.max.y - fixture.body.bounds.min.y) / 2;
-    Matter.Body.setPosition(fixture.body, {
+    this.keepFixtureInBounds(fixture.body, position);
+  }
+  private keepFixtureInBounds(body: Matter.Body, position: Point) {
+    const halfW = Math.min((body.bounds.max.x - body.bounds.min.x) / 2 + 4, this.bounds.width / 2);
+    const halfH = Math.min((body.bounds.max.y - body.bounds.min.y) / 2 + 4, this.bounds.height / 2);
+    Matter.Body.setPosition(body, {
       x: clamp(
         position.x,
-        this.bounds.x + halfW + 4,
-        this.bounds.x + this.bounds.width - halfW - 4,
+        this.bounds.x + halfW,
+        this.bounds.x + this.bounds.width - halfW,
       ),
       y: clamp(
         position.y,
-        this.bounds.y + halfH + 4,
-        this.bounds.y + this.bounds.height - halfH - 4,
+        this.bounds.y + halfH,
+        this.bounds.y + this.bounds.height - halfH,
       ),
     });
+  }
+  rotateFixture(id: string, radians: number) {
+    const fixture = this.fixtures.find((item) => item.id === id);
+    if (!fixture) return;
+    Matter.Body.setAngle(fixture.body, fixture.body.angle + radians);
+    this.moveFixture(id, fixture.body.position);
   }
   endFixtureDrag(id: string) {
     this.draggingFixtures.delete(id);
     const fixture = this.fixtures.find((item) => item.id === id);
-    if (fixture) Matter.Body.setStatic(fixture.body, !this.active);
+    if (fixture) Matter.Body.setStatic(fixture.body, this.pressureQueue ? !fixture.chip : !this.active);
   }
 
   applyMotion(sample: MotionSample) {
@@ -373,6 +395,9 @@ export class PosterPhysics {
     for (const entity of this.entities) {
       if (entity.body.isStatic) entity.body.collisionFilter.mask = 0;
     }
+    for (const { body } of this.fixtures) {
+      if (body.isStatic) body.collisionFilter.mask = 0;
+    }
   }
 
   private releasePressurePiece(entity: Entity) {
@@ -412,6 +437,41 @@ export class PosterPhysics {
     this.nextPressureFracture = work + 0.48;
   }
 
+  private advanceFixtureBreakup() {
+    const fixture = this.fixtures.find((item) => !item.chip);
+    if (!fixture) return;
+    const work = this.pressureWork;
+    if (!this.nextFixtureFracture) {
+      const posterHasSeparated = this.completedTrails.length ||
+        (work >= 4 && this.entities.some(({ body }) => !body.isStatic));
+      if (posterHasSeparated) this.nextFixtureFracture = Math.max(2, work + 1);
+    }
+    if (!this.nextFixtureFracture || work < this.nextFixtureFracture) return;
+
+    const { id, body, width, height } = fixture;
+    const center = { x: id === 'tape-1' || id === 'tape-2' ? 0.11 : 0.89, y: 0.12 };
+    const offset = Matter.Vector.rotate({
+      x: width * (center.x - 0.5),
+      y: height * (center.y - 0.5),
+    }, body.angle);
+    const position = Matter.Vector.add(body.position, offset);
+    const chip = Matter.Bodies.rectangle(position.x, position.y, width * 0.23, height * 0.37, {
+      angle: body.angle,
+      frictionAir: 0.045,
+      collisionFilter: { mask: 0 },
+    });
+    Matter.Body.setVelocity(chip, {
+      x: position.x < this.bounds.x + this.bounds.width / 2 ? 2.8 : -2.8,
+      y: position.y < this.bounds.y + this.bounds.height / 2 ? 2 : -2,
+    });
+    Matter.Body.setAngularVelocity(chip, 0.09);
+    Matter.Composite.add(this.engine.world, chip);
+    fixture.chip = { body: chip, width, height, center };
+    body.collisionFilter.mask = 0xffffffff;
+    if (!this.draggingFixtures.has(fixture.id)) Matter.Body.setStatic(body, false);
+    this.nextFixtureFracture = work + 0.9;
+  }
+
   private applyPressurePads(mask: number, levels: readonly number[] | null, dt: number) {
     if (!this.pressureQueue) this.preparePressureLayout();
     const strengths = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => {
@@ -425,6 +485,7 @@ export class PosterPhysics {
     this.energy = Math.max(this.energy, peak * 0.8);
     this.lastInput = null;
     this.advancePressureBreakup();
+    this.advanceFixtureBreakup();
 
     const { width, height } = this.asset;
     for (const [pad, strength] of strengths.entries()) {
@@ -451,9 +512,14 @@ export class PosterPhysics {
           entity.warp + weight * (1 + pulse) * strength * dt * 27,
         );
       }
-      for (const { id, body } of this.fixtures) {
-        if (this.draggingFixtures.has(id)) continue;
-        if (body.isStatic) Matter.Body.setStatic(body, false);
+      for (const { id, body, chip } of this.fixtures) {
+        if (!chip) continue;
+        if (chip.body.isSleeping) Matter.Sleeping.set(chip.body, false);
+        Matter.Body.applyForce(chip.body, chip.body.position, {
+          x: horizontal * chip.body.mass * drive * 0.24,
+          y: vertical * chip.body.mass * drive * 0.24,
+        });
+        if (body.isStatic) continue;
         if (body.isSleeping) Matter.Sleeping.set(body, false);
         const tape = id.startsWith('tape-');
         const force = body.mass * drive * (tape ? 0.44 : 0.20);
@@ -494,13 +560,13 @@ export class PosterPhysics {
     Matter.Engine.update(this.engine, Math.max(0.1, dt * 1000));
     // Dense fragments can briefly overwhelm the collision solver. Keep controls
     // fully reachable even during those frames.
-    for (const fixture of this.fixtures) {
-      const { body } = fixture;
+    for (const { body, chip } of this.fixtures) {
       if (this.pressureQueue && !body.isStatic) {
         if (body.speed > 9) Matter.Body.setSpeed(body, 9);
         Matter.Body.setAngularVelocity(body, clamp(body.angularVelocity, -0.024, 0.024));
       }
-      this.moveFixture(fixture.id, body.position);
+      if (!body.isStatic) this.keepFixtureInBounds(body, body.position);
+      if (chip) this.keepFixtureInBounds(chip.body, chip.body.position);
     }
     // Count every physics step, independently of the sampled drawing trail.
     for (const entity of this.entities) {

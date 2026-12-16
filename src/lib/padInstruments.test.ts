@@ -30,6 +30,8 @@ describe('techno pad assignments', () => {
     expect(loadPadInstruments()).toEqual(['deepKick', 'shadowPad', 'minorStab', 'kickBass']);
     useStorage(['cowbell', 'clap', 'subBass', 'darkPad']);
     expect(loadPadInstruments()).toEqual(['lowPerc', 'dustShaker', 'subBass', 'darkPad']);
+    useStorage(['raveStab', 'pluck', 'subBass', 'darkPad']);
+    expect(loadPadInstruments()).toEqual(['lowDrum', 'minorStab', 'subBass', 'darkPad']);
     expect(Object.entries(PAD_INSTRUMENTS).filter(([, voice]) => 'sustain' in voice).map(([id]) => id))
       .toEqual(['subBass', 'shadowPad', 'darkPad', 'meadowFlute']);
   });

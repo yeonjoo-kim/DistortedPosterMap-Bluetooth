@@ -813,9 +813,81 @@ button {
 @media (max-width: 900px) { .panel-controls .download-button { font-size: 16px; } }
 
 .input-preview[data-source='pressure'] {
+  display: flex;
+  flex-direction: column;
   max-height: max(85px, calc(100dvh - var(--panel-bottom) - var(--panel-height, 190px) - 24px));
-  overflow-y: auto;
+  overflow: hidden;
+  z-index: 6;
 }
+.mapping-panel[data-dragging='true'] { z-index: 7; }
+.pressure-input { min-height: 0; overflow-y: auto; }
+.sound-panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 0;
+}
+.sound-panel-tools .panel-grip {
+  flex: 1;
+  min-height: 26px;
+  padding-left: 4px;
+  color: inherit;
+  user-select: none;
+}
+.sound-panel-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  border-radius: 5px;
+  background: #f6ffbd;
+  color: #192013;
+}
+.input-preview[data-dragging='true'],
+.input-preview[data-dragging='true'] .panel-grip { cursor: grabbing; }
+
+.fixture-chip-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.fixture-chip-layer .fixture-chip {
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  will-change: transform;
+  clip-path: polygon(var(--chip-start) 0%, var(--chip-edge) 0%, var(--chip-edge) 43%,
+    var(--chip-notch-bottom) 24%, var(--chip-notch-top) 22%);
+}
+[data-chipped], .fixture-chip {
+  --chip-edge: 100%;
+  --chip-opposite: 0%;
+  --chip-start: 70%;
+  --chip-notch-top: 86%;
+  --chip-notch-bottom: 83%;
+  --fixture-cut: polygon(var(--chip-opposite) 0%, var(--chip-start) 0%, var(--chip-notch-top) 22%,
+    var(--chip-notch-bottom) 24%, var(--chip-edge) 43%, var(--chip-edge) 100%, var(--chip-opposite) 100%);
+}
+.tape-blue:is([data-chipped], .fixture-chip), .tape-pink:is([data-chipped], .fixture-chip) {
+  --chip-edge: 0%;
+  --chip-opposite: 100%;
+  --chip-start: 30%;
+  --chip-notch-top: 14%;
+  --chip-notch-bottom: 17%;
+}
+[data-chipped='whole'] { clip-path: var(--fixture-cut); }
+[data-chipped='frame'] { background: transparent; box-shadow: none; isolation: isolate; }
+[data-chipped='frame']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--fixture-background);
+  clip-path: var(--fixture-cut);
+}
+.input-preview { --fixture-background: #192013; }
+.mapping-panel { --fixture-background: #dcffc4e0; }
 .input-preview[data-source='pressure'] .video-window { display: none; }
 .pressure-input .input-heading { gap: 8px; }
 .pressure-status { display: block; }

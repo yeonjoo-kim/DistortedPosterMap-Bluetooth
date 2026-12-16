@@ -15,8 +15,8 @@ const record = (text) => console.log(`PASS ${text}`);
 async function fakePressurePads(page) {
   await page.addInitScript(() => {
     // Count the real Web Audio voices as they are configured by each hit.
-    const hits = window.drumHits = { Kick: 0, Shaker: 0, 'Hi-hat': 0, 'Kick Bass': 0, 'Dark Pad': 0, Flute: 0, Vibrato: 0 };
-    const toneNames = { 166: 'Kick', 112: 'Kick Bass', 174.61: 'Dark Pad', 392: 'Flute', 4.8: 'Vibrato' };
+    const hits = window.drumHits = { Kick: 0, Shaker: 0, 'Hi-hat': 0, 'Kick Bass': 0, 'Low Drum': 0, 'Dark Pad': 0, Flute: 0, Vibrato: 0 };
+    const toneNames = { 166: 'Kick', 112: 'Kick Bass', 126: 'Low Drum', 174.61: 'Dark Pad', 392: 'Flute', 4.8: 'Vibrato' };
     window.darkPadStops = 0;
     const createOscillator = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function () {
@@ -148,6 +148,35 @@ try {
   assert.equal(await pressure.locator('.studio.is-distorting').count(), 0);
   record('Crop opens Bluetooth directly and the interface exposes pressure only');
 
+  const soundPanel = pressure.getByRole('complementary', { name: 'Bluetooth pressure pads' });
+  await pressure.getByText('Pad sounds', { exact: true }).click();
+  const picks = pressure.locator('.pad-sounds select');
+  await picks.last().waitFor();
+  const grip = await soundPanel.locator('[data-drag-handle]').boundingBox();
+  const panelBefore = await soundPanel.boundingBox();
+  await pressure.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await pressure.mouse.down();
+  await pressure.mouse.move(grip.x + grip.width / 2 - 140, grip.y + grip.height / 2 + 35, { steps: 8 });
+  await pressure.mouse.up();
+  await pressure.waitForFunction(({ x, y }) => {
+    const box = document.querySelector('.input-preview').getBoundingClientRect();
+    return box.x < x - 120 && box.y > y + 20;
+  }, panelBefore);
+  const rotateRight = soundPanel.getByRole('button', { name: 'Rotate panel right' });
+  await rotateRight.click();
+  const panelAngle = (expected) => pressure.waitForFunction((angle) => {
+    const transform = getComputedStyle(document.querySelector('.input-preview')).transform;
+    const matrix = new DOMMatrixReadOnly(transform);
+    return Math.abs(Math.atan2(matrix.b, matrix.a) - angle) < 0.001;
+  }, expected);
+  await panelAngle(Math.PI / 12);
+  await picks.last().selectOption('lowDrum');
+  await soundPanel.getByRole('button', { name: 'Rotate panel left' }).click();
+  await panelAngle(0);
+  await picks.last().selectOption('kickBass');
+  await pressure.getByText('Pad sounds', { exact: true }).click();
+  record('The pad sound panel can be dragged and rotated, and its choices remain usable');
+
   await pressure.mouse.move(400, 120);
   const fixtures = '.wordmark, .about-button, .tape, .mapping-panel, .input-preview';
   const before = await pressure.locator(fixtures).evaluateAll((nodes) => nodes.map((node) => node.style.transform));
@@ -157,7 +186,17 @@ try {
   await pressure.waitForTimeout(250);
   const after = await pressure.locator(fixtures).evaluateAll((nodes) => nodes.map((node) => node.style.transform));
   assert.equal(before.length, 8);
-  assert(after.every((transform, index) => transform !== before[index]));
+  assert.deepEqual(after, before);
+  assert.equal(await pressure.locator('[data-fixture-chip]').count(), 0);
+  await pressure.evaluate(() => {
+    window.drumTestTimer = setInterval(() => window.sendPadFrame('R3:1023,0,0,0\n1000\n'), 100);
+  });
+  await pressure.locator('[data-fixture-chip="tape-0"]').waitFor({ state: 'attached' });
+  assert.equal(await pressure.locator('[data-fixture-chip]').count(), 1);
+  await pressure.locator('[data-fixture-chip="wordmark"]').waitFor({ state: 'attached' });
+  assert.equal(await pressure.locator('[data-fixture-chip]').count(), 2);
+  assert.equal(await pressure.locator('span.wordmark').getAttribute('data-chipped'), 'whole');
+  await pressure.evaluate(() => clearInterval(window.drumTestTimer));
   await pressure.evaluate(() => window.sendPadFrame('0100\n'));
   await padState('0100');
   await pressure.getByText('No pad readings.', { exact: false }).waitFor();
@@ -170,7 +209,7 @@ try {
   await click(pressure, 'Reconnect');
   await pressure.evaluate(() => window.sendPadFrame('0000\n'));
   await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
-  record('Pad input moves the title, information button, panels and tapes, then clears on disconnect');
+  record('The title and tapes stay intact on the first press and chip one at a time with more playing');
 
   if (!production && base === local) {
     const stats = await pressure.evaluate(async (base64) => {
@@ -191,11 +230,26 @@ try {
         return engine;
       };
       const engine = makeEngine();
+      engine.setFixtures([
+        { id: 'tape-0', x: 30, y: 25, width: 50, height: 45 },
+        { id: 'wordmark', x: 470, y: 40, width: 180, height: 32 },
+        { id: 'pressure-panel', x: 550, y: 410, width: 130, height: 130 },
+      ]);
       const initial = engine.entities.length;
       const backdrop = [...engine.entities].sort((a, b) => b.areaWeight - a.areaWeight)[0];
       const backdropId = backdrop.element.id;
+      const chipFrames = [];
+      let frame = 0;
       const step = (count, level, mask = 1) => {
-        for (let frame = 0; frame < count; frame++) engine.update(1000 / 60, mask, [level, 0, 0, 0]);
+        for (let i = 0; i < count; i++) {
+          engine.update(1000 / 60, mask, [level, 0, 0, 0]);
+          for (const item of engine.fixtures.filter(({ chip }) => chip)) {
+            if (!chipFrames.some(({ id }) => id === item.id)) {
+              chipFrames.push({ id: item.id, frame, posterCuts: engine.completedTrails.length });
+            }
+          }
+          frame++;
+        }
       };
       step(4, 1023);
       const first = { released: engine.entities.filter(({ body }) => !body.isStatic).length,
@@ -217,14 +271,17 @@ try {
       };
       const soft = velocity(220), firm = velocity(950);
       engine.dispose();
-      return { first, initial, earlyCuts, anchoredCore, final, finalCuts, cutsAtRest, soft, firm };
+      return { first, initial, earlyCuts, anchoredCore, final, finalCuts, cutsAtRest, soft, firm, chipFrames };
     }, png.toString('base64'));
     assert(stats.initial >= 4);
     assert.deepEqual(stats.first, { released: 1, fractures: 0, backdropStillPinned: true });
     assert(stats.earlyCuts >= 1 && stats.anchoredCore && stats.final >= 4 && stats.finalCuts === stats.cutsAtRest,
       JSON.stringify(stats));
     assert(stats.firm > stats.soft * 2, JSON.stringify(stats));
-    record('A first hit releases one region, sustained play fractures the anchored background, and harder pressure increases speed');
+    assert.deepEqual(stats.chipFrames.map(({ id }) => id), ['tape-0', 'wordmark', 'pressure-panel']);
+    assert(stats.chipFrames.every(({ frame, posterCuts }, index, cuts) =>
+      posterCuts > 0 && (!index || frame - cuts[index - 1].frame >= 50)), JSON.stringify(stats));
+    record('Poster and background break progressively, fixtures follow in stages, and harder pressure increases speed');
   }
 
   const drumStart = await pressure.evaluate(() => {
@@ -261,7 +318,6 @@ try {
   await pressure.evaluate(() => window.sendPadFrame('0000\n'));
   await pressure.keyboard.press('Escape');
   await pressure.getByText('Pad sounds', { exact: true }).click();
-  const picks = pressure.locator('.pad-sounds select');
   assert.equal(await picks.count(), 4);
   assert.equal(await picks.first().locator('option').count(), 21);
   await picks.first().selectOption('darkPad');
@@ -304,12 +360,22 @@ try {
   await pressure.evaluate(() => window.sendPadFrame('0000\n'));
   record('Meadow Flute starts an original flute tone with vibrato');
 
+  await picks.nth(2).selectOption('lowDrum');
+  const lowDrumStart = await pressure.evaluate(() => {
+    const start = window.drumHits['Low Drum'];
+    window.sendPadFrame('0010\n');
+    return start;
+  });
+  await pressure.waitForFunction((start) => window.drumHits['Low Drum'] >= start + 2, lowDrumStart);
+  await pressure.evaluate(() => window.sendPadFrame('0000\n'));
+  record('Low Drum sounds on a press and repeats while the pad stays down');
+
   await pressure.reload();
   await upload(pressure, png);
   await click(pressure, 'Use crop');
   await pressure.getByText('Pad sounds', { exact: true }).click();
   assert.deepEqual(await picks.evaluateAll((inputs) => inputs.map((input) => input.value)),
-    ['darkPad', 'meadowFlute', 'hiHat', 'kickBass']);
+    ['darkPad', 'meadowFlute', 'lowDrum', 'kickBass']);
   record('All pads offer 21 sounds, the selected voice plays, and the assignments survive reload');
 
 

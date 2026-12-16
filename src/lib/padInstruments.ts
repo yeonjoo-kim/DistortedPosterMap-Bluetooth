@@ -96,6 +96,15 @@ export const PAD_INSTRUMENTS = {
     ],
     noise: { type: 'bandpass', frequency: 1120, end: 530, q: 2, level: 0.19 },
   },
+  lowDrum: {
+    name: 'Low Drum', family: 'Drums and percussion', interval: beat / 2, decay: 0.34,
+    tones: [
+      { type: 'sine', start: 126, end: 76, level: 0.73 },
+      { type: 'sine', start: 189, end: 135, level: 0.30 },
+      { type: 'sine', start: 278, end: 201, level: 0.16 },
+    ],
+    noise: { type: 'bandpass', frequency: 485, end: 190, q: 0.65, level: 0.25 },
+  },
   kickBass: {
     name: 'Kick Bass', family: 'Synthesizers', interval: beat / 2, decay: 0.25,
     tones: [
@@ -127,14 +136,6 @@ export const PAD_INSTRUMENTS = {
       { type: 'triangle', start: 174.61, level: 0.24 },
       { type: 'triangle', start: 220, level: 0.19 },
       { type: 'sine', start: 261.63, level: 0.10 },
-    ],
-  },
-  raveStab: {
-    name: 'Rave Stab', family: 'Synthesizers', interval: beat / 2, decay: 0.25,
-    tones: [
-      { type: 'sawtooth', start: 329.63, level: 0.27, filter: { type: 'lowpass', frequency: 3100, end: 760 } },
-      { type: 'square', start: 392, level: 0.14, filter: { type: 'lowpass', frequency: 2600, end: 980 } },
-      { type: 'sawtooth', start: 493.88, level: 0.19, filter: { type: 'lowpass', frequency: 2900, end: 650 } },
     ],
   },
   minorStab: {
@@ -195,7 +196,8 @@ const previousSounds = new Map<string, PadInstrumentId>([
   ['woodblock', 'rimshot'],
   ['synthBass', 'kickBass'],
   ['acidBass', 'kickBass'],
-  ['pluck', 'raveStab'],
+  ['pluck', 'minorStab'],
+  ['raveStab', 'lowDrum'],
   ['chime', 'minorStab'],
   ['glassBell', 'minorStab'],
   ['metalStab', 'minorStab'],

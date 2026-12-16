@@ -44,7 +44,7 @@ This V2 firmware advertises directly in normal operation without an operating-sy
 
 ### Choose sounds for the pressure pads
 
-In Bluetooth Pressure Pads mode, pads 1–4 default to **Techno Kick**, **Dust Shaker**, **Closed Hi-hat** and **Kick Bass**. The kit includes drum-machine percussion, rumble kick, deep kick, low percussion, dub chord, and shadow pad, with hold-repeat timings based on 130 BPM. Open **Pad sounds** in the Bluetooth panel and choose from 21 drum, percussion, and synthesizer sounds for each pad. The choices are saved in the current browser. Saved selections from earlier sets are mapped to the closest sound in the current set when that preset has been replaced. Each press starts a note. Holding a drum or rhythmic synth repeats its hit until release. Dark Pad, Shadow Pad, Sub Bass, and Meadow Flute sustain one note while held and fade on release. The existing **Sound** and **Pause** controls also apply to the pad sounds. The browser synthesizes the sounds locally.
+Pads 1–4 default to **Techno Kick**, **Dust Shaker**, **Closed Hi-hat** and **Kick Bass**. Open **Pad sounds** in the Pressure Pads panel and choose from 21 drum, percussion, and synthesizer sounds for each pad. Drag the grip at the top to move the panel. The two rotation buttons turn it 15° at a time in either direction. The browser saves the choices and switches saved **Rave Stab** assignments to **Low Drum**, a low, rounded drum hit. Holding a drum or rhythmic synth repeats its hit until release. Dark Pad, Shadow Pad, Sub Bass, and Meadow Flute sustain one note while held and fade on release. **Mute sound** and **Pause** also apply to the pad sounds. The browser synthesizes the sounds locally.
 
 ### Connect with the paired firmware on V1 or V2
 
@@ -65,7 +65,7 @@ The Bluetooth UART sends a complete four-bit state as four ASCII digits in pad o
 
 ## Poster physics
 
-The image is segmented into connected color regions, including the largest region. A light first press releases a small portion. Accumulated playing releases more regions and splits one piece at a time. The background stays anchored during its first few chips and gradually separates as play continues. Pad readings modulate movement, rotation, and how quickly the performance progresses.
+The image is segmented into connected color regions, including the largest region. A light first press releases a small portion. Accumulated playing releases more regions and splits one piece at a time. The background stays anchored during its first few chips and gradually separates as play continues. After the poster starts to break, the tapes, title, About button, and panels chip one at a time. Pad readings modulate movement, rotation, and how quickly the performance progresses.
 
 ## Validation and deployment
 

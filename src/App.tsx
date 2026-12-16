@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import {
   Grip,
   Pause,
   Play,
+  RotateCcw,
+  RotateCw,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -23,12 +25,14 @@ const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map(
   </optgroup>
 ));
 
+type MovablePanel = 'adjust-box' | 'pressure-panel';
+
 export default function App() {
   const [asset, setAsset] = useState<PosterAsset | null>(null);
   const [loading, setLoading] = useState(false),
     [notice, setNotice] = useState('');
   const [about, setAbout] = useState(false),
-    [isDragging, setIsDragging] = useState(false);
+    [draggingPanel, setDraggingPanel] = useState<MovablePanel | null>(null);
   const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS }),
     [isPerforming, setIsPerforming] = useState(false);
   const [dropActive, setDropActive] = useState(false);
@@ -36,7 +40,8 @@ export default function App() {
   const previewRef = useRef<HTMLElement>(null), tapeRefs = useRef<(HTMLImageElement | null)[]>([]);
   const fileRef = useRef<HTMLInputElement>(null),
     canvasRef = useRef<HTMLCanvasElement>(null),
-    paperRef = useRef<HTMLDivElement>(null);
+    paperRef = useRef<HTMLDivElement>(null),
+    chipLayerRef = useRef<HTMLDivElement>(null);
   const wordmarkRef = useRef<HTMLSpanElement>(null),
     aboutRef = useRef<HTMLButtonElement>(null),
     panelRef = useRef<HTMLDivElement>(null);
@@ -44,10 +49,10 @@ export default function App() {
     settingsRef = useRef(settings),
     loadId = useRef(0);
   const projection = useRef({ left: 0, top: 0, scale: 1, ratio: 1 }),
-    hovered = useRef(false),
-    held = useRef(false);
+    hoveredPanels = useRef(new Set<MovablePanel>());
   const drag = useRef<{
     id: number;
+    panel: MovablePanel;
     x: number;
     y: number;
     position: Point;
@@ -57,31 +62,22 @@ export default function App() {
   const { driveSound, pressureMask, pressureLevels } = input;
   const font = isPerforming ? 'MetaAccanthisAlternate' : 'MetaAccanthis';
 
-  const fixtureNodes = () => [
-    { id: 'wordmark', node: wordmarkRef.current },
-    { id: 'about', node: aboutRef.current },
-    { id: 'adjust-box', node: panelRef.current },
-    { id: 'pressure-panel', node: previewRef.current },
-    ...tapeRefs.current.map((node, i) => ({ id: `tape-${i}`, node })),
-  ];
-  function holdPanel() {
-    const engine = engineRef.current;
-    if (!engine) return;
-    const hold = hovered.current || !!drag.current;
-    if (hold && !held.current) {
-      engine.beginFixtureDrag('adjust-box');
-      held.current = true;
-    }
-    if (!hold && held.current) {
-      engine.endFixtureDrag('adjust-box');
-      held.current = false;
-    }
-  }
   useEffect(() => {
-    if (!asset || !canvasRef.current) return;
+    if (!asset || !canvasRef.current || !chipLayerRef.current) return;
     const engine = new PosterPhysics(asset, settingsRef.current);
     engineRef.current = engine;
-    held.current = false;
+    const fixtureNodes = new Map<string, HTMLElement | null>([
+      ['tape-0', tapeRefs.current[0]],
+      ['wordmark', wordmarkRef.current],
+      ['tape-1', tapeRefs.current[1]],
+      ['about', aboutRef.current],
+      ['tape-2', tapeRefs.current[2]],
+      ['adjust-box', panelRef.current],
+      ['tape-3', tapeRefs.current[3]],
+      ['pressure-panel', previewRef.current],
+    ]);
+    const chips = new Map<string, HTMLElement>();
+    const chipLayer = chipLayerRef.current;
     const canvas = canvasRef.current,
       ctx = canvas.getContext('2d')!;
     const layout = () => {
@@ -99,8 +95,8 @@ export default function App() {
         height: innerHeight / scale,
       });
       engine.setFixtures(
-        fixtureNodes().flatMap(
-          ({ id, node }) => {
+        [...fixtureNodes].flatMap(
+          ([id, node]) => {
             if (!node) return [];
             node.style.transform = '';
             const box = node.getBoundingClientRect();
@@ -116,8 +112,7 @@ export default function App() {
           },
         ),
       );
-      held.current = false;
-      holdPanel();
+      for (const id of hoveredPanels.current) engine.beginFixtureDrag(id);
     };
     layout();
     window.addEventListener('resize', layout);
@@ -156,13 +151,35 @@ export default function App() {
         top * ratio,
       );
       engine.render(ctx);
-      fixtureNodes().forEach(
-        ({ id, node }) => {
-          const fixture = engine.fixtures.find((item) => item.id === id);
-          if (node && fixture)
-            node.style.transform = `translate(${(fixture.body.position.x - fixture.origin.x) * scale}px,${(fixture.body.position.y - fixture.origin.y) * scale}px) rotate(${fixture.body.angle}rad)`;
-        },
-      );
+      for (const { id, body, origin, chip } of engine.fixtures) {
+        const node = fixtureNodes.get(id);
+        if (!node) continue;
+        node.style.transform = `translate(${(body.position.x - origin.x) * scale}px,${(body.position.y - origin.y) * scale}px) rotate(${body.angle}rad)`;
+        if (!chip) continue;
+        let fragment = chips.get(id);
+        if (!fragment) {
+          const panel = id === 'adjust-box' || id === 'pressure-panel';
+          fragment = document.createElement(node instanceof HTMLImageElement ? 'img' : 'div');
+          fragment.className = `${node.className} fixture-chip`;
+          fragment.dataset.fixtureChip = id;
+          if (fragment instanceof HTMLImageElement && node instanceof HTMLImageElement) {
+            fragment.src = node.src;
+            fragment.alt = '';
+          } else if (!panel) {
+            fragment.textContent = node.textContent;
+          }
+          fragment.style.transformOrigin = `${chip.center.x * 100}% ${chip.center.y * 100}%`;
+          node.dataset.chipped = panel ? 'frame' : 'whole';
+          chipLayer.append(fragment);
+          chips.set(id, fragment);
+        }
+        const width = chip.width * scale, height = chip.height * scale;
+        const x = left + chip.body.position.x * scale - width * chip.center.x;
+        const y = top + chip.body.position.y * scale - height * chip.center.y;
+        fragment.style.width = `${width}px`;
+        fragment.style.height = `${height}px`;
+        fragment.style.transform = `translate(${x}px,${y}px) rotate(${chip.body.angle}rad)`;
+      }
       driveSound();
       if (engine.active !== wasActive) {
         wasActive = engine.active;
@@ -175,11 +192,12 @@ export default function App() {
       cancelAnimationFrame(frame);
       fixtureObserver.disconnect();
       window.removeEventListener('resize', layout);
-      fixtureNodes().forEach(
-        ({ node }) => {
-          if (node) node.style.transform = '';
-        },
-      );
+      for (const node of fixtureNodes.values()) {
+        if (!node) continue;
+        node.style.transform = '';
+        delete node.dataset.chipped;
+      }
+      chipLayer.replaceChildren();
       engine.dispose();
       engineRef.current = null;
     };
@@ -232,43 +250,67 @@ export default function App() {
     setPendingPoster(null);
     setSettings({ ...DEFAULT_SETTINGS });
   }
-  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement;
+  function setPanelHovered(panel: MovablePanel, hovering: boolean) {
+    if (hovering) {
+      hoveredPanels.current.add(panel);
+      engineRef.current?.beginFixtureDrag(panel);
+    } else {
+      hoveredPanels.current.delete(panel);
+      if (drag.current?.panel !== panel) engineRef.current?.endFixtureDrag(panel);
+    }
+  }
+  function startDrag(event: ReactPointerEvent<HTMLElement>, panel: MovablePanel) {
+    const target = event.target as Element;
+    const handle = target.closest('[data-drag-handle]');
+    const scrollGesture = panel === 'pressure-panel' && event.pointerType === 'touch';
     if (
-      event.button !== 0 ||
-      (target.closest('button') && !target.closest('[data-drag-handle]'))
+      drag.current || event.button !== 0 ||
+      (!handle && (target.closest('button, a, select, summary, label') || scrollGesture))
     )
       return;
-    const position = engineRef.current?.beginFixtureDrag('adjust-box');
+    const position = engineRef.current?.beginFixtureDrag(panel);
     if (!position) return;
     event.preventDefault();
-    held.current = true;
     drag.current = {
       id: event.pointerId,
+      panel,
       x: event.clientX,
       y: event.clientY,
       position,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-    setIsDragging(true);
+    setDraggingPanel(panel);
   }
-  function moveDrag(event: ReactPointerEvent<HTMLDivElement>) {
+  function moveDrag(event: ReactPointerEvent<HTMLElement>) {
     const value = drag.current;
     if (!value || value.id !== event.pointerId) return;
     event.preventDefault();
     const scale = projection.current.scale;
-    engineRef.current?.moveFixture('adjust-box', {
+    engineRef.current?.moveFixture(value.panel, {
       x: value.position.x + (event.clientX - value.x) / scale,
       y: value.position.y + (event.clientY - value.y) / scale,
     });
   }
-  function endDrag(event: ReactPointerEvent<HTMLDivElement>) {
-    if (drag.current?.id !== event.pointerId) return;
+  function endDrag(event: ReactPointerEvent<HTMLElement>) {
+    const value = drag.current;
+    if (value?.id !== event.pointerId) return;
     drag.current = null;
-    setIsDragging(false);
+    setDraggingPanel(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
-    holdPanel();
+    if (!hoveredPanels.current.has(value.panel)) engineRef.current?.endFixtureDrag(value.panel);
+  }
+  function movePanelWithKeys(event: ReactKeyboardEvent<HTMLElement>, panel: MovablePanel) {
+    if (event.target !== event.currentTarget) return;
+    const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    const engine = engineRef.current;
+    if (!offset || !engine) return;
+    const position = engine.beginFixtureDrag(panel);
+    if (!position) return;
+    event.preventDefault();
+    const step = (event.shiftKey ? 40 : 10) / projection.current.scale;
+    engine.moveFixture(panel, { x: position.x + offset[0] * step, y: position.y + offset[1] * step });
+    if (!hoveredPanels.current.has(panel)) engine.endFixtureDrag(panel);
   }
   return (
     <main
@@ -355,16 +397,32 @@ export default function App() {
       </section>
       {asset && (
         <>
+          <div ref={chipLayerRef} className="fixture-chip-layer" aria-hidden="true" />
           <aside
             ref={previewRef}
             className="input-preview"
-            onPointerEnter={() => engineRef.current?.beginFixtureDrag('pressure-panel')}
-            onPointerLeave={() => engineRef.current?.endFixtureDrag('pressure-panel')}
+            tabIndex={0}
+            onKeyDown={(event) => movePanelWithKeys(event, 'pressure-panel')}
+            onPointerEnter={() => setPanelHovered('pressure-panel', true)}
+            onPointerLeave={() => setPanelHovered('pressure-panel', false)}
+            onPointerDown={(event) => startDrag(event, 'pressure-panel')}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onLostPointerCapture={endDrag}
+            data-dragging={draggingPanel === 'pressure-panel'}
             aria-label="Bluetooth pressure pads"
             data-source="pressure"
             data-testid="pressure-status"
             data-state={input.status.state}
           >
+            <div className="sound-panel-tools">
+              <span className="panel-grip" data-drag-handle title="Drag panel" aria-hidden="true"><Grip size={16} /></span>
+              <button type="button" aria-label="Rotate panel left" title="Rotate panel left"
+                onClick={() => engineRef.current?.rotateFixture('pressure-panel', -Math.PI / 12)}><RotateCcw size={15} /></button>
+              <button type="button" aria-label="Rotate panel right" title="Rotate panel right"
+                onClick={() => engineRef.current?.rotateFixture('pressure-panel', Math.PI / 12)}><RotateCw size={15} /></button>
+            </div>
             <div className="pressure-input">
               <div className="input-heading">
                 <div>
@@ -421,32 +479,16 @@ export default function App() {
             className="mapping-panel"
             role="region"
             aria-label="Poster panel"
-            data-dragging={isDragging}
+            data-dragging={draggingPanel === 'adjust-box'}
             tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.target !== event.currentTarget) return;
-              const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-              if (!offset) return;
-              event.preventDefault();
-              const engine = engineRef.current, position = engine?.beginFixtureDrag('adjust-box');
-              if (engine && position) { held.current = true; const step = (event.shiftKey ? 40 : 10) / projection.current.scale;
-                engine.moveFixture('adjust-box', { x: position.x + offset[0] * step, y: position.y + offset[1] * step });
-                holdPanel();
-              }
-            }}
-            onLostPointerCapture={(event) => { if (drag.current?.id === event.pointerId) endDrag(event); }}
-            onPointerDown={startDrag}
+            onKeyDown={(event) => movePanelWithKeys(event, 'adjust-box')}
+            onLostPointerCapture={endDrag}
+            onPointerDown={(event) => startDrag(event, 'adjust-box')}
             onPointerMove={moveDrag}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            onPointerEnter={() => {
-              hovered.current = true;
-              holdPanel();
-            }}
-            onPointerLeave={() => {
-              hovered.current = false;
-              holdPanel();
-            }}
+            onPointerEnter={() => setPanelHovered('adjust-box', true)}
+            onPointerLeave={() => setPanelHovered('adjust-box', false)}
           >
             <span className="panel-grip" data-drag-handle aria-hidden="true"><Grip size={16} /></span>
             <div className="panel-controls">
