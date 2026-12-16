@@ -485,7 +485,17 @@ export default function App() {
             {input.source === 'pressure' && (
               <div className="pressure-input">
                 <div className="input-heading">
-                  <span role="status">{input.status.message}</span>
+                  <div>
+                    <span role="status">{input.status.message}</span>
+                    {input.status.state !== 'connected' && (
+                      <a
+                        className="pressure-setup-link"
+                        href="https://github.com/yeonjoo-kim/DistortedPosterMap-Bluetooth#connect-a-microbit-v2-directly-in-chrome"
+                        target="_blank"
+                        rel="noreferrer"
+                      >Bluetooth setup</a>
+                    )}
+                  </div>
                   {input.status.state === 'connected' ? (
                     <button onClick={input.stopInput}>Disconnect</button>
                   ) : input.status.state === 'requesting' ? (

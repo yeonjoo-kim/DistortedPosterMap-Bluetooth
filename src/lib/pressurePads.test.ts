@@ -12,7 +12,7 @@ function withBluetooth(requestDevice: () => Promise<unknown>) {
 }
 
 describe('Bluetooth setup status', () => {
-  it('lets the browser keep searching and explains pairing when the chooser is closed', async () => {
+  it('lets the browser keep searching and shows setup guidance when the chooser is closed', async () => {
     vi.useFakeTimers();
     let cancel = () => {};
     withBluetooth(() => new Promise((_, reject) => {
@@ -24,13 +24,13 @@ describe('Bluetooth setup status', () => {
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenLastCalledWith({
       state: 'requesting',
-      message: expect.stringContaining('pair it'),
+      message: expect.stringContaining('Bluetooth setup'),
     });
     cancel();
     await setup;
     expect(status).toHaveBeenLastCalledWith({
       state: 'denied',
-      message: expect.stringContaining('pair it'),
+      message: expect.stringContaining('Bluetooth setup'),
     });
   });
 

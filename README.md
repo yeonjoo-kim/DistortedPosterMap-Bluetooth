@@ -47,6 +47,16 @@ Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad
 | 3 | P2 | Lower left |
 | 4 | P4 | Lower right |
 
+### Connect a micro:bit V2 directly in Chrome
+
+1. Download the [V2 direct-connect firmware ZIP](https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-chrome.zip) and extract it on your computer. Copy `pressure-pads-v2-chrome.hex` to the `MICROBIT` USB drive. Wait until the rear USB activity light stops flashing. Leave the board powered and let it start normally. The front LED matrix stays off to free P4.
+2. In Chrome, open the poster site and upload and crop a poster. Select **Setting → Motion detection → Bluetooth Pressure Pads**, choose **BBC micro:bit** in Chrome’s picker, and click **Connect**. On Mac, if Chrome has been denied Bluetooth access, allow it in **Apple menu → System Settings → Privacy & Security → Bluetooth**, restart Chrome, and try again.
+3. The site displays **micro:bit connected** once it starts receiving pad readings. Each pad drives the poster while held. Releasing a pad ends its force independently. A lost connection or 750 ms without readings clears all inputs.
+
+This V2 firmware advertises directly in normal operation without an operating-system pairing step. Nearby Bluetooth clients can connect and read the pad states while it is powered. The build disables Bluetooth firmware updates, partial flashing, and the event service. It uses the same pressure-pad program and wiring as the paired firmware.
+
+### Connect with the paired firmware on V1 or V2
+
 1. Copy the [compiled firmware](firmware/pressure-pads.hex) to the micro:bit over USB. It disables the LED matrix to free P4. To calibrate the pads, add the **Bluetooth** extension to a project in [MakeCode for micro:bit](https://makecode.microbit.org/), paste the [firmware source](firmware/pressure-pads.makecode.ts) into the JavaScript editor, and adjust the four `pressAt` and `releaseAt` thresholds. Each release threshold must be lower than the corresponding press threshold. Download the updated HEX and copy it to the board.
 2. Pair the micro:bit with your computer. Hold **A + B**, press and release the rear **RESET** button, and release **A + B** when the Bluetooth pairing pattern appears. In your computer’s Bluetooth settings, add the device named **BBC micro:bit**. Pairing takes place in the operating system before you choose it on the site.
 3. Open the deployed HTTPS site in a browser with Web Bluetooth, such as desktop Chrome or Edge. Upload and crop a poster, then choose **Setting → Motion detection → Bluetooth Pressure Pads**. On mobile the same choice also appears after cropping. Select the micro:bit in the browser’s Bluetooth chooser.

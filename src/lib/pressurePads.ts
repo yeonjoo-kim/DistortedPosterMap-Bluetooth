@@ -115,7 +115,7 @@ export async function startPressurePads(
     onStatus({ state: 'stale', message: 'micro:bit disconnected.' });
   }
 
-  onStatus({ state: 'requesting', message: 'Choose the micro:bit in Chrome. If it is missing, pair it in your computer’s Bluetooth settings first.' });
+  onStatus({ state: 'requesting', message: 'Choose the micro:bit in Chrome. If it is missing, see Bluetooth setup.' });
   try {
     // Invoke the browser chooser while the click still grants user activation.
     device = await bluetooth.requestDevice({
@@ -134,7 +134,7 @@ export async function startPressurePads(
       onMask(0);
       onStatus({
         state: 'unavailable',
-        message: 'Bluetooth connection timed out. Check that the board is paired, then reconnect.',
+        message: 'Bluetooth connection timed out. Check the board and try reconnecting.',
       });
     }, SETUP_TIMEOUT);
     await gatt.connect();
@@ -164,12 +164,12 @@ export async function startPressurePads(
     if (!device && missing) {
       onStatus({
         state: 'denied',
-        message: 'No micro:bit selected. If it is missing, pair it in your computer’s Bluetooth settings.',
+        message: 'No micro:bit selected. If it is missing, see Bluetooth setup.',
       });
     } else {
       onStatus({
         state: 'unavailable',
-        message: 'Could not start the micro:bit Bluetooth UART. Check the pressure-pad firmware and pairing.',
+        message: 'Could not start the micro:bit Bluetooth UART. Check the pressure-pad firmware.',
       });
     }
   }

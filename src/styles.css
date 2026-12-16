@@ -814,6 +814,7 @@ button {
 
 .input-preview[data-source='pressure'] .video-window { display: none; }
 .pressure-input .input-heading { gap: 8px; }
+.pressure-setup-link { display: block; margin-top: 4px; color: inherit; }
 .pressure-input button {
   background: #f6ffbd;
   color: #192013;

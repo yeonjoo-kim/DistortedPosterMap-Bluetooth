@@ -1,0 +1,27 @@
+{
+    "name": "DistortedPosterMap Pressure Pads Direct",
+    "dependencies": {
+        "core": "*",
+        "bluetooth": "*",
+        "microphone": "*"
+    },
+    "files": [
+        "pressure-pads.makecode.ts"
+    ],
+    "preferredEditor": "tsprj",
+    "yotta": {
+        "config": {
+            "microbit-dal": {
+                "bluetooth": {
+                    "open": 1,
+                    "whitelist": 0,
+                    "security_level": null,
+                    "pairing_mode": 0,
+                    "dfu_service": 0,
+                    "partial_flashing": 0,
+                    "event_service": 0
+                }
+            }
+        }
+    }
+}
