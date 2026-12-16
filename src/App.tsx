@@ -488,7 +488,9 @@ export default function App() {
                   <span role="status">{input.status.message}</span>
                   {input.status.state === 'connected' ? (
                     <button onClick={input.stopInput}>Disconnect</button>
-                  ) : input.status.state !== 'requesting' && (
+                  ) : input.status.state === 'requesting' ? (
+                    <button onClick={input.stopInput}>Cancel</button>
+                  ) : (
                     <button onClick={() => input.startInput('pressure')}>Reconnect</button>
                   )}
                 </div>
