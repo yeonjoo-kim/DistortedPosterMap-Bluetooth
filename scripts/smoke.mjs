@@ -37,6 +37,32 @@ async function fakeCamera(page, real = false) {
       async close() { window.__closed=true; }
     };` }));
 }
+async function fakePressurePads(page) {
+  await page.addInitScript(() => {
+    const device = new EventTarget();
+    const uart = Object.assign(new EventTarget(), {
+      properties: { indicate: true, notify: false },
+      async startNotifications() { return this; },
+    });
+    device.gatt = {
+      connected: false,
+      async connect() { this.connected = true; return this; },
+      disconnect() {
+        this.connected = false;
+        device.dispatchEvent(new Event('gattserverdisconnected'));
+      },
+      async getPrimaryService() { return { async getCharacteristics() { return [uart]; } }; },
+    };
+    Object.defineProperty(navigator, 'bluetooth', {
+      value: { async requestDevice() { return device; } },
+    });
+    window.sendPadFrame = (text) => {
+      uart.value = new DataView(new TextEncoder().encode(text).buffer);
+      uart.dispatchEvent(new Event('characteristicvaluechanged'));
+    };
+    window.disconnectPads = () => device.gatt.disconnect();
+  });
+}
 async function inspectEngine(page) {
   if (production) return;
   await page.evaluate(async () => {
@@ -54,7 +80,7 @@ async function upload(page, buffer, name = 'poster.png', mimeType = 'image/png')
 async function choose(page, label) {
   await click(page, 'Setting');
   await page.getByRole('menuitem', { name: 'Motion detection', exact: true }).click();
-  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Body Nodes', 'Device Motion Sensor']);
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Body Nodes', 'Device Motion Sensor', 'Bluetooth Pressure Pads']);
   await page.getByRole('menuitem', { name: label, exact: true }).click();
   await page.keyboard.press('Escape');
 }
@@ -123,7 +149,7 @@ try {
   assert.equal(await page.getByRole('menuitem').count(), 2);
   assert.equal(await page.getByRole('menuitem', { name: 'Change poster', exact: true }).count(), 0);
   await page.getByRole('menuitem', { name: 'Motion detection', exact: true }).click();
-  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Body Nodes', 'Device Motion Sensor']);
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Body Nodes', 'Device Motion Sensor', 'Bluetooth Pressure Pads']);
   await page.keyboard.press('Escape'); await page.mouse.move(5, 5);
   const cameraBefore = await preview.boundingBox(), tapesBefore = await page.locator('.tape').evaluateAll((els) => els.map((el) => el.style.transform));
   await page.screenshot({ path: 'test-results/updated-desktop-still.png' });
@@ -133,7 +159,7 @@ try {
   const cameraAfter = await preview.boundingBox(), tapesAfter = await page.locator('.tape').evaluateAll((els) => els.map((el) => el.style.transform));
   assert(Math.hypot(cameraAfter.x - cameraBefore.x, cameraAfter.y - cameraBefore.y) > 2);
   assert(tapesAfter.some((value, i) => value !== tapesBefore[i]));
-  record('Data unfolds in panel and enables colored paths/nodes; clean camera; two motion choices; tapes roll');
+  record('Data unfolds in panel and enables colored paths/nodes; clean camera; three motion choices; tapes roll');
   await click(page, 'Pause motion'); await page.waitForTimeout(120);
   if (!production) { const before = await map(page); await page.waitForTimeout(200); assert.deepEqual(before.elements, (await map(page)).elements); }
   const b = await panel.boundingBox();
@@ -233,6 +259,49 @@ try {
   assert.equal(await mobile.locator('.mapping-panel').getAttribute('data-dragging'), 'false');
   await mobile.screenshot({ path: 'test-results/updated-mobile.png' });
   record('Mobile sensor choice, expanding data panel, viewport bounds and touch release work');
+  const pressure = await context.newPage();
+  pressure.on('pageerror', (e) => errors.push(e.message));
+  await fakeCamera(pressure);
+  await fakePressurePads(pressure);
+  await pressure.goto(base);
+  await upload(pressure, png);
+  await click(pressure, 'Use crop');
+  await choose(pressure, 'Bluetooth Pressure Pads');
+  const padState = (states) => pressure.waitForFunction((expected) =>
+    Array.from(document.querySelectorAll('.pressure-pads span')).map(
+      (pad) => pad.dataset.pressed === 'true' ? '1' : '0',
+    ).join('') === expected, states,
+  );
+  await pressure.evaluate(() => {
+    window.sendPadFrame('00');
+    window.sendPadFrame('00\nwrong\n');
+  });
+  await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
+  assert.equal(await pressure.locator('.studio.is-distorting').count(), 0);
+  await pressure.evaluate(() => window.sendPadFrame('1111\n'));
+  await padState('1111');
+  await pressure.locator('.studio.is-distorting').waitFor();
+  for (const remaining of ['0111', '0101', '0001']) {
+    await pressure.evaluate((state) => window.sendPadFrame(state + '\n'), remaining);
+    await padState(remaining);
+  }
+  await pressure.evaluate(() => window.sendPadFrame('0000\n'));
+  await padState('0000');
+  await pressure.evaluate(() => window.sendPadFrame('1001\n'));
+  await padState('1001');
+  await pressure.getByText('No pad readings.', { exact: false }).waitFor();
+  await padState('0000');
+  await pressure.evaluate(() => window.sendPadFrame('0001\n'));
+  await padState('0001');
+  await pressure.evaluate(() => window.disconnectPads());
+  await pressure.getByText('micro:bit disconnected.', { exact: true }).waitFor();
+  await padState('0000');
+  await click(pressure, 'Reconnect');
+  await pressure.evaluate(() => window.sendPadFrame('1000\n'));
+  await padState('1000');
+  await click(pressure, 'Disconnect');
+  assert.equal(await pressure.locator('.pressure-pads').count(), 0);
+  record('Bluetooth pads hold and release independently, clear on stale input or disconnect, and reconnect');
   const pdf = new jsPDF(); pdf.text('POSTER', 20, 40);
   await upload(page, Buffer.from(pdf.output('arraybuffer')), 'poster.pdf', 'application/pdf'); await click(page, 'Use crop');
   await page.getByLabel('Distorted poster', { exact: true }).waitFor();

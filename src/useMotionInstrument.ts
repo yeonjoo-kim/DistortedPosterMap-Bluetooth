@@ -5,21 +5,26 @@ import { startDeviceMotion } from './lib/motion';
 import type { InputStatus, MotionSample } from './lib/motion';
 import { startCameraMotion } from './lib/vision';
 import { startBodyCamera } from './lib/bodyCamera';
+import { startPressurePads } from './lib/pressurePads';
 import type { PosterPhysics } from './lib/physics';
 import type { Settings } from './lib/types';
+
+type InputSource = 'sensor' | 'camera' | 'body' | 'pressure';
 
 export function useMotionInstrument(
   engine: RefObject<PosterPhysics | null>,
   settings: RefObject<Settings>,
   notice: (message: string) => void,
 ) {
-  const [source, setSource] = useState<'sensor' | 'camera' | 'body' | null>(
+  const [source, setSource] = useState<InputSource | null>(
     null,
   );
   const [status, setStatus] = useState<InputStatus>({
     state: 'idle',
-    message: 'Choose body nodes or a device motion sensor.',
+    message: 'Choose a motion input.',
   });
+  const pressureMask = useRef(0);
+  const [pads, setPads] = useState(0);
   const [sample, setSample] = useState<MotionSample | null>(null);
   const [sound, setSound] = useState<
     'locked' | 'running' | 'muted' | 'unavailable'
@@ -70,24 +75,31 @@ export function useMotionInstrument(
     [engine, settings],
   );
 
+  const receivePads = useCallback((mask: number) => {
+    performing.current = mask !== 0;
+    if (pressureMask.current !== mask) {
+      pressureMask.current = mask;
+      setPads(mask);
+    }
+    if (!mask) audio.current.silence();
+  }, []);
+
   const stopInput = useCallback(() => {
-    performing.current = false;
     controller.current?.abort();
+    receivePads(0);
     controller.current = null;
     setSource(null);
     setSample(null);
     setStatus({
       state: 'idle',
-      message: 'Tracking stopped. The camera has been released.',
+      message: 'Motion input stopped.',
     });
-    audio.current.silence();
-  }, []);
+  }, [receivePads]);
 
   const startInput = useCallback(
-    (next: 'sensor' | 'camera' | 'body') => {
+    (next: InputSource) => {
       controller.current?.abort();
-      performing.current = false;
-      audio.current.silence();
+      receivePads(0);
       const control = new AbortController();
       controller.current = control;
       setSource(next);
@@ -107,7 +119,11 @@ export function useMotionInstrument(
       const onSample = (value: MotionSample) => {
         if (!control.signal.aborted) receive(value);
       };
-      if (next === 'sensor')
+      if (next === 'pressure')
+        void startPressurePads((mask) => {
+          if (!control.signal.aborted) receivePads(mask);
+        }, onStatus, control.signal);
+      else if (next === 'sensor')
         void startDeviceMotion(onSample, onStatus, control.signal);
       else if (videoRef.current)
         void (next === 'body' ? startBodyCamera : startCameraMotion)(
@@ -117,7 +133,7 @@ export function useMotionInstrument(
           control.signal,
         );
     },
-    [receive, unlockSound],
+    [receive, receivePads, unlockSound],
   );
 
   const toggleSound = useCallback(() => {
@@ -168,6 +184,8 @@ export function useMotionInstrument(
 
   return {
     source,
+    pads,
+    pressureMask,
     status,
     sample,
     sound,

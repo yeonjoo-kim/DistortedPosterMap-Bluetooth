@@ -27,6 +27,27 @@ const asset: PosterAsset = {
 };
 
 describe('physical workflow', () => {
+  it('applies sustained pad forces independently and clears each force as soon as its bit is released', () => {
+    const physics = new PosterPhysics(asset, { ...DEFAULT_SETTINGS });
+    const body = physics.entities[0].body;
+    const tick = 1000 / 60;
+    physics.update(tick);
+    expect(body.isStatic).toBe(true);
+    for (const mask of [0b0001, 0b0101, 0b0100, 0]) {
+      // Reset velocity between steps to measure the current pad forces alone.
+      Matter.Body.setVelocity(body, { x: 0, y: 0 });
+      physics.update(tick, mask);
+      if (mask) {
+        expect(body.velocity.x).toBeLessThan(-0.01);
+      } else {
+        expect(Math.abs(body.velocity.x)).toBeLessThan(0.01);
+        expect(Math.abs(body.velocity.y)).toBeLessThan(0.01);
+      }
+      if (mask === 0b0001) expect(body.velocity.y).toBeLessThan(-0.01);
+      if (mask === 0b0100) expect(body.velocity.y).toBeGreaterThan(0.01);
+    }
+    physics.dispose();
+  });
   it('releases the original layout into finite movable bodies and records a real trajectory', () => {
     const physics = new PosterPhysics(asset, { ...DEFAULT_SETTINGS });
     expect(physics.entities[0].body.isStatic).toBe(true);

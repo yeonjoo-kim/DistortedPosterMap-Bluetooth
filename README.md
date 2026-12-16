@@ -1,4 +1,4 @@
-# Poster Distorting Map
+# Poster Distorting Map · Bluetooth pressure pads
 
 An installation instrument that separates a poster into color and boundary regions, including its background. Body landmarks or device motion move, bend and repeatedly fracture the pieces. Files and camera frames stay on the viewer’s device.
 
@@ -25,16 +25,33 @@ Browser tests use `/usr/bin/chromium` or `CHROMIUM_PATH`, run their own server o
 ## Use
 
 1. Upload a PDF, JPG or PNG, up to 50 MB. PDFs use their first page. Before requesting camera access, a **Crop poster** dialog lets you select any aspect ratio, move the selection, resize its corners, or use arrow keys to move it and Shift+arrow keys to resize it. Only **Cancel** and **Use crop** appear; **Cancel** leaves the previous poster in place.
-2. After **Use crop**, desktops start **Body nodes** automatically. Phones and tablets first offer **Body nodes · camera** or **Device motion sensor**. Sensor permission is requested from that button gesture. The panel’s **Motion input** menu can switch between these modes or stop tracking.
+2. After **Use crop**, desktops start **Body nodes** automatically. Phones and tablets first offer **Body nodes · camera** or **Device motion sensor**. Sensor permission is requested from that button gesture. The panel’s **Motion input** menu can switch between these modes or select Bluetooth Pressure Pads.
 3. For body input, allow camera access and keep the camera fixed with the performer’s face, hands and body visible. The local model needs WebAssembly and WebGL. The first detected frames establish a baseline for 800 ms. At least two consecutive measured body samples of 12% or more release the initial poster. Zero input, missing landmarks and sensor noise do not release it.
 4. The translucent panel has six controls: **Path**, **Data**, **Download**, Pause/Play, **Setting** (activity icon), and the circular **+** new-poster button. Paths and Data default to OFF. **Path** shows black trajectories. **Data** instead unfolds body-part percentages above the controls, enables the camera’s node overlay, and shows routes colored by the body region that caused movement. Clicking an active Path/Data button turns that mode off. The modes are mutually exclusive.
 5. The camera is a fixed **16:9** video-only frame, with no status messages or numbers. Its overlay contains only colored nodes/links when Data is ON. Natural camera proportions are preserved with letterboxing; nodes use the same fit. Sensor mode hides the video frame. Tracking continues with Data OFF.
-6. **Setting → Motion detection** contains exactly **Body Nodes** and **Device Motion Sensor**. Sound ON/OFF is in the parent Setting menu. Pause freezes physics, trails and sound while tracking stays live. **+** opens the file picker to choose a new poster and then the crop dialog. Confirming the crop replaces the poster with Path/Data OFF. The Setting menu does not contain a Change poster item.
+6. **Setting → Motion detection** offers **Body Nodes**, **Device Motion Sensor** and **Bluetooth Pressure Pads**. Sound ON/OFF is in the parent Setting menu. Pause freezes physics, trails and sound while tracking stays live. **+** opens the file picker to choose a new poster and then the crop dialog. Confirming the crop replaces the poster with Path/Data OFF. The Setting menu does not contain a Change poster item.
 7. Drag any non-button panel area with a mouse or touch. Releasing the pointer immediately ends the drag and leaves the panel there; no second click is needed. Arrow keys with the panel focused move it (Shift moves faster). Unplaced controls and all four tapes move/rotate with the performance; a manually placed panel stays where released until a new upload or viewport resize.
 8. **Download** offers arena JPG/raster PDF and **Separate PNGs · ZIP**. The ZIP contains one tightly cropped transparent PNG per current visible poster piece, retaining its current bend, compression and rotation. It excludes paths, controls and tapes. A ZIP avoids browser multiple-download blocking. Arena exports use the current black/colored path mode and include pieces outside the original paper. Browser checks validate ZIP compatibility/CRCs with Python 3’s standard `zipfile` module.
 
 
 The page itself cannot scroll. Crop/About dialogs and the input menu can scroll internally on short screens. Real camera accuracy depends on lighting, distance, occlusion, framing and GPU/browser performance. Tracking is local, handles one performer and does not identify people. The microphone is never requested; video is not recorded or uploaded. Stopping tracking, hiding the page or unmounting releases the camera and inference instance.
+
+## micro:bit Bluetooth pressure pads
+
+Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad, connect one FSR terminal to **3V** and the other to its analog input. Connect a separate **10 kΩ** resistor from each analog input to **GND**. Use a shared ground and a breakout for P4.
+
+| Pad | Pin | Strongest response |
+| --- | --- | --- |
+| 1 | P0 | Upper left |
+| 2 | P1 | Upper right |
+| 3 | P2 | Lower left |
+| 4 | P4 | Lower right |
+
+1. Copy the [compiled firmware](firmware/pressure-pads.hex) to the micro:bit over USB. It disables the LED matrix to free P4. To calibrate the pads, add the **Bluetooth** extension to a project in [MakeCode for micro:bit](https://makecode.microbit.org/), paste the [firmware source](firmware/pressure-pads.makecode.ts) into the JavaScript editor, and adjust the four `pressAt` and `releaseAt` thresholds. Each release threshold must be lower than the corresponding press threshold. Download the updated HEX and copy it to the board.
+2. Open the deployed HTTPS site in a browser with Web Bluetooth, such as desktop Chrome or Edge. Upload and crop a poster, then choose **Setting → Motion detection → Bluetooth Pressure Pads**. On mobile the same choice also appears after cropping. Select the micro:bit in the Bluetooth chooser and complete any pairing prompt.
+3. The four indicators show the independent pressed states. Each pressed pad keeps adding motion and deformation. Releasing one stops that pad's force while other held pads keep driving the poster. Previously imparted movement can coast with the existing physics. **Disconnect** releases all inputs, as do a lost connection or more than 750 ms without a valid frame.
+
+The Bluetooth UART sends a complete four-bit state as four ASCII digits in pad order followed by LF, for example `1010\n` for pads 1 and 3. It sends immediately on a change and repeats the current state about every 100 ms. Custom firmware can use the same format.
 
 ## Extraction and motion
 
@@ -52,10 +69,8 @@ The supplied `MetaAccanthis.ttf` is used before movement and `MetaAccanthisAlter
 
 ## Validation and deployment
 
-Unit tests cover color separation and pixel ownership, input/noise thresholds, body-region measurements, rest gating, finite physics, suspension, collision recovery, dragging, path history and cumulative travel. Browser tests cover crop geometry and mobile pointer selection, automatic desktop body tracking, no-motion stability, Path/Data modes, video-only 16:9 preview with aligned nodes, six translucent-panel controls, exact two-option motion menu, black/body-colored path switching, rolling tapes, pause, JPG/PDF export, PDF import and mobile sensor selection/input. Development-browser checks also verify exact sprite reconstruction, transparent residual background, progressive edge chipping with a large remaining core and conserved area/source coordinates, transparent per-piece snapshots, and paths below pieces.
+Unit tests cover color separation and pixel ownership, input/noise thresholds, body-region measurements, rest gating, finite physics, suspension, collision recovery, dragging, path history and cumulative travel. Browser tests cover crop geometry and mobile pointer selection, automatic desktop body tracking, no-motion stability, Path/Data modes, video-only 16:9 preview with aligned nodes, six translucent-panel controls, motion menu, black/body-colored path switching, rolling tapes, pause, JPG/PDF export, PDF import and mobile sensor selection/input. Development-browser checks also verify exact sprite reconstruction, transparent residual background, progressive edge chipping with a large remaining core and conserved area/source coordinates, transparent per-piece snapshots, and paths below pieces.
 
 Deterministic gesture cases replace the tracker’s SDK response in the test browser. A separate case runs the **real self-hosted Holistic model** on the public person-image fixture in `test-fixtures/`. These checks do not replace a test with the exhibition camera, mobile sensors and lighting on site.
 
-Vercel is connected to `yeonjoo-kim/DistortedPosterMap`, branch `main`; `vercel.json` runs `npm run build` and serves `dist`. Pushing main triggers the connected deployment. Local changes and passing tests do not publish the live website.
-
-https://distortedpostermap.vercel.app/
+Import the Bluetooth repository as a separate Vercel project with `main` as its production branch. The existing `vercel.json` runs `npm run build` and serves `dist`. No environment variables are required.

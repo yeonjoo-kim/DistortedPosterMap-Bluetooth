@@ -811,3 +811,29 @@ button {
 .popover button svg { vertical-align: middle; margin-right: 6px; }
 @keyframes unfold-data { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 900px) { .panel-controls .download-button { font-size: 16px; } }
+
+.input-preview[data-source='pressure'] .video-window { display: none; }
+.pressure-input .input-heading { gap: 8px; }
+.pressure-input button {
+  background: #f6ffbd;
+  color: #192013;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.pressure-pads {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+.pressure-pads span {
+  text-align: center;
+  padding: 5px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+}
+.pressure-pads [data-pressed='true'] {
+  background: #f6ffbd;
+  color: #192013;
+  font-weight: bold;
+}

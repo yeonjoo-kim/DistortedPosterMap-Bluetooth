@@ -13,6 +13,7 @@ import { CropDialog } from './CropDialog';
 import { extractElements, loadPoster } from './lib/extract';
 import { exportPieces, exportPoster } from './lib/export';
 import { PosterPhysics } from './lib/physics';
+import { PRESSURE_PAD_COUNT } from './lib/pressurePads';
 import { BODY_LINKS, PART_COLORS } from './lib/body';
 import { DEFAULT_SETTINGS } from './lib/types';
 import type { Point, PosterAsset, Settings, Telemetry } from './lib/types';
@@ -70,7 +71,7 @@ export default function App() {
   settingsRef.current = settings;
   menuOpen.current = menu;
   const input = useMotionInstrument(engineRef, settingsRef, setNotice);
-  const { driveSound, impactSound } = input;
+  const { driveSound, impactSound, pressureMask } = input;
   const font = telemetry.active ? 'MetaAccanthisAlternate' : 'MetaAccanthis';
 
   const fixtureNodes = () => [
@@ -179,7 +180,7 @@ export default function App() {
       lastUi = 0;
     const render = (now: number) => {
       engine.settings = settingsRef.current;
-      engine.update(now - last);
+      engine.update(now - last, pressureMask.current);
       last = now;
       const { left, top, scale, ratio } = projection.current;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -221,7 +222,7 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, [asset, driveSound, impactSound]);
+  }, [asset, driveSound, impactSound, pressureMask]);
 
   useEffect(() => {
     if (!menu) return;
@@ -481,6 +482,24 @@ export default function App() {
             data-testid="motion-status"
             data-state={input.status.state}
           >
+            {input.source === 'pressure' && (
+              <div className="pressure-input">
+                <div className="input-heading">
+                  <span role="status">{input.status.message}</span>
+                  {input.status.state === 'connected' ? (
+                    <button onClick={input.stopInput}>Disconnect</button>
+                  ) : input.status.state !== 'requesting' && (
+                    <button onClick={() => input.startInput('pressure')}>Reconnect</button>
+                  )}
+                </div>
+                <div className="pressure-pads" role="group" aria-label="Pressure pad states">
+                  {Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => {
+                    const pressed = Boolean(input.pads & (1 << pad));
+                    return <span key={pad} role="img" data-pressed={pressed} aria-label={`Pad ${pad + 1} ${pressed ? 'pressed' : 'released'}`}>{pad + 1}</span>;
+                  })}
+                </div>
+              </div>
+            )}
             <div className="video-window">
               <video
                 ref={input.videoRef}
@@ -628,6 +647,7 @@ export default function App() {
               <div className="popover" role="menu" aria-label="Motion input options">
                 <button role="menuitem" onClick={() => { input.startInput('body'); setMenu(null); }}>Body Nodes</button>
                 <button role="menuitem" onClick={() => { input.startInput('sensor'); setMenu(null); }}>Device Motion Sensor</button>
+                <button role="menuitem" onClick={() => { input.startInput('pressure'); setMenu(null); }}>Bluetooth Pressure Pads</button>
               </div>
             )}
           </div>,
@@ -637,9 +657,9 @@ export default function App() {
       {chooseInput && <div className="about-backdrop">
         <section className="about-dialog input-choice" role="dialog" aria-modal="true" aria-label="Choose motion input">
           <h1>How will you move?</h1>
-          <p>Use your body in front of the camera, or move your device.</p>
           <button autoFocus className="download-button" onClick={() => { setChooseInput(false); input.startInput('body'); }}>Body Nodes</button>
           <button className="download-button" onClick={() => { setChooseInput(false); input.startInput('sensor'); }}>Device Motion Sensor</button>
+          <button className="download-button" onClick={() => { setChooseInput(false); input.startInput('pressure'); }}>Bluetooth Pressure Pads</button>
         </section>
       </div>}
       {about && (

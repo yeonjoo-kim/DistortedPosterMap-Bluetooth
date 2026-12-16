@@ -12,6 +12,7 @@ import {
   MATERIAL_MIX,
 } from './math';
 import { FRACTURE_SPEED_THRESHOLD } from './motion';
+import { PRESSURE_PAD_COUNT } from './pressurePads';
 import type { MotionSample } from './motion';
 import type {
   ElementTelemetry,
@@ -353,7 +354,37 @@ export class PosterPhysics {
     }
   }
 
-  update(delta: number) {
+  private applyPressurePads(mask: number) {
+    this.active = true;
+    this.energy = Math.max(this.energy, 0.48);
+    this.lastInput = null;
+    const { width, height } = this.asset;
+    for (let pad = 0; pad < PRESSURE_PAD_COUNT; pad++) {
+      if (!(mask & (1 << pad))) continue;
+      const horizontal = pad % 2 ? 1 : -1;
+      const vertical = pad < 2 ? -1 : 1;
+      const pulse = Math.cos(this.frame * (0.13 + pad * 0.025) + pad);
+      for (const entity of this.entities) {
+        const x = entity.origin.x / width - 0.5;
+        const y = entity.origin.y / height - 0.5;
+        const weight = clamp(0.55 + horizontal * x + vertical * y, 0.05, 1);
+        const { body } = entity;
+        if (body.isStatic) Matter.Body.setStatic(body, false);
+        if (body.isSleeping) Matter.Sleeping.set(body, false);
+        const force = body.mass * 0.0008 * weight;
+        Matter.Body.applyForce(body, body.position, {
+          x: horizontal * force * (1 + pulse * 0.55),
+          y: vertical * force * (1 - pulse * 0.55),
+        });
+        entity.warp = Math.min(
+          entity.element.width * 0.27 * MATERIAL_MIX.zigzag,
+          entity.warp + weight * (1 + pulse) * 0.12,
+        );
+      }
+    }
+  }
+
+  update(delta: number, pressurePads = 0) {
     if (this.settings.paused || this.settings.original) {
       this.fractureWindow = 0;
       this.toBreak.clear();
@@ -366,6 +397,7 @@ export class PosterPhysics {
     this.peakAge += dt;
     this.fractureWindow = Math.max(0, this.fractureWindow - elapsed);
     this.fractureCooldown = Math.max(0, this.fractureCooldown - elapsed);
+    if (pressurePads) this.applyPressurePads(pressurePads);
     if (!this.active) return;
     this.engine.gravity.y = 0;
     // A weak circulating current keeps released pieces suspended without a downwards bias.
