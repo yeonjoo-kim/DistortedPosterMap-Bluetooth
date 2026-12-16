@@ -51,6 +51,8 @@ Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad
 2. Open the deployed HTTPS site in a browser with Web Bluetooth, such as desktop Chrome or Edge. Upload and crop a poster, then choose **Setting → Motion detection → Bluetooth Pressure Pads**. On mobile the same choice also appears after cropping. Select the micro:bit in the Bluetooth chooser and complete any pairing prompt.
 3. The four indicators show the independent pressed states. Each pressed pad keeps adding motion and deformation. Releasing one stops that pad's force while other held pads keep driving the poster. Previously imparted movement can coast with the existing physics. **Disconnect** releases all inputs, as do a lost connection or more than 750 ms without a valid frame.
 
+If the browser opens the HEX as text, download and extract the [firmware ZIP](firmware/microbit-pressure-pads.zip) on your computer. Copy one HEX from the extracted folder to the `MICROBIT` drive. The ZIP includes the universal file and board-specific alternatives. For error 504, reconnect the board directly with a data USB cable and try the HEX that matches the version marked on the board. Wait for the USB activity light to stop flashing before unplugging it.
+
 The Bluetooth UART sends a complete four-bit state as four ASCII digits in pad order followed by LF, for example `1010\n` for pads 1 and 3. It sends immediately on a change and repeats the current state about every 100 ms. Custom firmware can use the same format.
 
 ## Extraction and motion
