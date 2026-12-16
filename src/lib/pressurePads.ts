@@ -32,6 +32,8 @@ type Gatt = NonNullable<BluetoothDevice['gatt']>;
 const connectionOwners = new WeakMap<Gatt, AbortSignal>();
 
 export const PRESSURE_PAD_COUNT = 4;
+export const PRESSURE_PLOT_WINDOW = 5_000;
+export type PressureReading = { at: number; values: number[] };
 const MAX_FRAME_LENGTH = 21;
 
 export function parsePressureFrame(line: string) {

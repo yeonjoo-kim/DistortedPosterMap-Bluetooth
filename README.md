@@ -66,7 +66,7 @@ If the browser opens the HEX as text, download and extract the [firmware ZIP](fi
 
 ### Check independent sensor wiring
 
-Use the expansion board’s pin labels or pinout chart. The firmware reads micro:bit **P2** for Pad 3 and **P4** for Pad 4. An expansion board’s port number may differ from the micro:bit pin it exposes. For troubleshooting, open **Sensor readings** in the Bluetooth panel. The V2 direct-connect firmware reports raw ADC values from 0 to 1023 beside the pin names. Record the four readings at rest, while holding Pad 3 alone, and while holding Pad 4 alone. The current firmware presses a channel at 200 and releases it at 150.
+Use the expansion board’s pin labels or pinout chart. The firmware reads micro:bit **P2** for Pad 3 and **P4** for Pad 4. An expansion board’s port number may differ from the micro:bit pin it exposes. The **Sensor readings** section in the Bluetooth panel shows a separate live graph for each pad over the last five seconds. The V2 diagnostic firmware shows raw ADC values from 0 to 1023. Firmware that sends only pad states shows 0 for released and 1 for pressed. Record the four readings at rest, while holding Pad 3 alone, and while holding Pad 4 alone. The current firmware presses a channel at 200 and releases it at 150.
 
 The Bluetooth UART sends a complete four-bit state as four ASCII digits in pad order followed by LF, for example `1010\n` for pads 1 and 3. It sends immediately on a change and repeats the current state about every 100 ms. Custom firmware can use the same format. V2 direct-connect firmware sends a separate diagnostic line starting with `R:` followed by four comma-separated ADC values. The site also accepts the combined status and ADC lines from the first diagnostic firmware.
 

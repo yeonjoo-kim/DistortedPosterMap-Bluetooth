@@ -14,6 +14,7 @@ import { extractElements, loadPoster } from './lib/extract';
 import { exportPieces, exportPoster } from './lib/export';
 import { PosterPhysics } from './lib/physics';
 import { PRESSURE_PAD_COUNT } from './lib/pressurePads';
+import { PressureReadings } from './PressureReadings';
 import { BODY_LINKS, PART_COLORS } from './lib/body';
 import { DEFAULT_SETTINGS } from './lib/types';
 import type { Point, PosterAsset, Settings, Telemetry } from './lib/types';
@@ -510,16 +511,7 @@ export default function App() {
                     return <span key={pad} role="img" data-pressed={pressed} aria-label={`Pad ${pad + 1} ${pressed ? 'pressed' : 'released'}`}>{pad + 1}</span>;
                   })}
                 </div>
-                {input.padLevels && (
-                  <details className="pressure-diagnostics">
-                    <summary>Sensor readings</summary>
-                    <ol>
-                      {input.padLevels.map((level, pad) => (
-                        <li key={pad}>Pad {pad + 1} ({['P0', 'P1', 'P2', 'P4'][pad]}) <output>{level}</output></li>
-                      ))}
-                    </ol>
-                  </details>
-                )}
+                <PressureReadings states={input.padStates} levels={input.padLevels} />
               </div>
             )}
             <div className="video-window">

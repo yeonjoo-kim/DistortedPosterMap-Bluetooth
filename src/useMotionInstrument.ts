@@ -5,11 +5,17 @@ import { startDeviceMotion } from './lib/motion';
 import type { InputStatus, MotionSample } from './lib/motion';
 import { startCameraMotion } from './lib/vision';
 import { startBodyCamera } from './lib/bodyCamera';
-import { startPressurePads } from './lib/pressurePads';
+import { PRESSURE_PAD_COUNT, PRESSURE_PLOT_WINDOW, startPressurePads } from './lib/pressurePads';
+import type { PressureReading } from './lib/pressurePads';
 import type { PosterPhysics } from './lib/physics';
 import type { Settings } from './lib/types';
 
 type InputSource = 'sensor' | 'camera' | 'body' | 'pressure';
+
+function recordPressure(previous: PressureReading[], reading: PressureReading) {
+  const retained = previous.filter(({ at }) => reading.at - at <= PRESSURE_PLOT_WINDOW);
+  return [...retained.slice(-299), reading];
+}
 
 export function useMotionInstrument(
   engine: RefObject<PosterPhysics | null>,
@@ -25,7 +31,8 @@ export function useMotionInstrument(
   });
   const pressureMask = useRef(0);
   const [pads, setPads] = useState(0);
-  const [padLevels, setPadLevels] = useState<number[] | null>(null);
+  const [padStates, setPadStates] = useState<PressureReading[]>([]);
+  const [padLevels, setPadLevels] = useState<PressureReading[]>([]);
   const [sample, setSample] = useState<MotionSample | null>(null);
   const [sound, setSound] = useState<
     'locked' | 'running' | 'muted' | 'unavailable'
@@ -88,7 +95,8 @@ export function useMotionInstrument(
   const stopInput = useCallback(() => {
     controller.current?.abort();
     receivePads(0);
-    setPadLevels(null);
+    setPadStates([]);
+    setPadLevels([]);
     controller.current = null;
     setSource(null);
     setSample(null);
@@ -102,7 +110,8 @@ export function useMotionInstrument(
     (next: InputSource) => {
       controller.current?.abort();
       receivePads(0);
-      setPadLevels(null);
+      setPadStates([]);
+      setPadLevels([]);
       const control = new AbortController();
       controller.current = control;
       setSource(next);
@@ -114,6 +123,10 @@ export function useMotionInstrument(
           setStatus(value);
           if (['unavailable', 'denied', 'stale'].includes(value.state)) {
             performing.current = false;
+            if (next === 'pressure') {
+              setPadStates([]);
+              setPadLevels([]);
+            }
             setSample(null);
             audio.current.silence();
           }
@@ -124,8 +137,16 @@ export function useMotionInstrument(
       };
       if (next === 'pressure')
         void startPressurePads((mask) => {
-          if (!control.signal.aborted) receivePads(mask);
-        }, onStatus, control.signal, setPadLevels);
+          if (control.signal.aborted) return;
+          receivePads(mask);
+          const values = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => (mask >> pad) & 1);
+          const at = performance.now();
+          setPadStates((previous) => recordPressure(previous, { at, values }));
+        }, onStatus, control.signal, (values) => {
+          if (control.signal.aborted) return;
+          const at = performance.now();
+          setPadLevels((previous) => values ? recordPressure(previous, { at, values }) : []);
+        });
       else if (next === 'sensor')
         void startDeviceMotion(onSample, onStatus, control.signal);
       else if (videoRef.current)
@@ -188,6 +209,7 @@ export function useMotionInstrument(
   return {
     source,
     pads,
+    padStates,
     padLevels,
     pressureMask,
     status,
