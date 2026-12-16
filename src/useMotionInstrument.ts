@@ -6,7 +6,7 @@ import type { InputStatus, MotionSample } from './lib/motion';
 import { startCameraMotion } from './lib/vision';
 import { startBodyCamera } from './lib/bodyCamera';
 import { PRESSURE_PAD_COUNT, PRESSURE_PLOT_WINDOW, startPressurePads } from './lib/pressurePads';
-import type { PressureReading } from './lib/pressurePads';
+import type { PressurePad4Pin, PressureReading } from './lib/pressurePads';
 import type { PosterPhysics } from './lib/physics';
 import type { Settings } from './lib/types';
 
@@ -30,6 +30,7 @@ export function useMotionInstrument(
     message: 'Choose a motion input.',
   });
   const pressureMask = useRef(0);
+  const [pad4Pin, setPad4Pin] = useState<PressurePad4Pin>('P4');
   const [pads, setPads] = useState(0);
   const [padStates, setPadStates] = useState<PressureReading[]>([]);
   const [padLevels, setPadLevels] = useState<PressureReading[]>([]);
@@ -112,6 +113,7 @@ export function useMotionInstrument(
       receivePads(0);
       setPadStates([]);
       setPadLevels([]);
+      setPad4Pin('P4');
       const control = new AbortController();
       controller.current = control;
       setSource(next);
@@ -142,9 +144,10 @@ export function useMotionInstrument(
           const values = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => (mask >> pad) & 1);
           const at = performance.now();
           setPadStates((previous) => recordPressure(previous, { at, values }));
-        }, onStatus, control.signal, (values) => {
+        }, onStatus, control.signal, (values, pin) => {
           if (control.signal.aborted) return;
           const at = performance.now();
+          if (pin) setPad4Pin(pin);
           setPadLevels((previous) => values ? recordPressure(previous, { at, values }) : []);
         });
       else if (next === 'sensor')
@@ -211,6 +214,7 @@ export function useMotionInstrument(
     pads,
     padStates,
     padLevels,
+    pad4Pin,
     pressureMask,
     status,
     sample,

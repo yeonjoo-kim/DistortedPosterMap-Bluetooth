@@ -1,5 +1,5 @@
 // Paste into the JavaScript editor at makecode.microbit.org after adding Bluetooth.
-const pressurePins = [AnalogPin.P0, AnalogPin.P1, AnalogPin.P2, AnalogPin.P4]
+const pressurePins = [AnalogPin.P0, AnalogPin.P1, AnalogPin.P2, AnalogPin.P3]
 const readings = [0, 0, 0, 0]
 const pressed = [false, false, false, false]
 // Tune these per sensor after measuring the rest and pressed ADC values.
@@ -10,7 +10,7 @@ let lastFrame = ""
 let lastSent = 0
 let lastDiagnostic = 0
 
-// P4 is shared with the LED matrix.
+// P3 is shared with the LED matrix.
 led.enable(false)
 bluetooth.onBluetoothConnected(function () {
     connected = true
@@ -42,7 +42,7 @@ basic.forever(function () {
     }
     if (connected && now - lastDiagnostic >= 500) {
         // Transmit diagnostics separately so the original state packet always goes first.
-        bluetooth.uartWriteString("R:" + readings[0] + "," + readings[1] + "," + readings[2] + "," + readings[3] + "\n")
+        bluetooth.uartWriteString("R3:" + readings[0] + "," + readings[1] + "," + readings[2] + "," + readings[3] + "\n")
         lastDiagnostic = now
     }
     basic.pause(20)

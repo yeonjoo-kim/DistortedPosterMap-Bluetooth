@@ -289,17 +289,19 @@ try {
   });
   await pressure.getByText('Pressure readings (0–1023)', { exact: false }).waitFor();
   assert.deepEqual(await pressure.locator('.pressure-diagnostics output').allTextContents(), ['2', '0', '202', '1']);
+  await pressure.getByText('Pad 4 (P4)', { exact: true }).waitFor();
   await pressure.evaluate(() => {
-    window.sendPadFrame('R:1023,1023,1023,102');
+    window.sendPadFrame('R3:1023,1023,1023,102');
     window.sendPadFrame('3\n');
   });
   await pressure.waitForFunction(
     () => Array.from(document.querySelectorAll('.pressure-diagnostics output')).every((value) => value.textContent === '1023'),
   );
   await padState('0010');
+  await pressure.getByText('Pad 4 (P3)', { exact: true }).waitFor();
   await pressure.evaluate(() => {
     window.sendPadFrame('0001\n');
-    window.sendPadFrame('R:0,1,7,1023\n');
+    window.sendPadFrame('R3:0,1,7,1023\n');
     window.sendPadFrame('0001\n');
   });
   await padState('0001');

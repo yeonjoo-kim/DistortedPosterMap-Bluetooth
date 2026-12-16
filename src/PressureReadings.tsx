@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { PRESSURE_PLOT_WINDOW } from './lib/pressurePads';
-import type { PressureReading } from './lib/pressurePads';
-
-const pins = ['P0', 'P1', 'P2', 'P4'];
+import type { PressurePad4Pin, PressureReading } from './lib/pressurePads';
 
 function PadTrace({ samples, pad, max }: {
   samples: PressureReading[];
@@ -53,10 +51,12 @@ function PadTrace({ samples, pad, max }: {
   return <canvas ref={ref} width={280} height={36} aria-hidden="true" />;
 }
 
-export function PressureReadings({ states, levels }: {
+export function PressureReadings({ states, levels, pad4Pin }: {
   states: PressureReading[];
   levels: PressureReading[];
+  pad4Pin: PressurePad4Pin;
 }) {
+  const pins = ['P0', 'P1', 'P2', pad4Pin];
   const latestLevel = levels.at(-1);
   const latestState = states.at(-1);
   const analog = latestLevel && (!latestState || latestState.at - latestLevel.at <= PRESSURE_PLOT_WINDOW);

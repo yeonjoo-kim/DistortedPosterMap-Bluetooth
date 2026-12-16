@@ -14,7 +14,11 @@ function withBluetooth(requestDevice: () => Promise<unknown>) {
 describe('pressure pad frames', () => {
   it('recognizes diagnostic packets independently of pad states', () => {
     expect(parsePressureFrame('R:1023,1023,1023,1023')).toBeNull();
-    expect(parsePressureReadings('R:1023,0,3,10')).toEqual([1023, 0, 3, 10]);
+    expect(parsePressureReadings('R:1023,0,3,10')).toEqual({ values: [1023, 0, 3, 10], pad4Pin: 'P4' });
+    expect(parsePressureReadings('R3:1023,1023,1023,1023')).toEqual({
+      values: [1023, 1023, 1023, 1023],
+      pad4Pin: 'P3',
+    });
     expect(parsePressureReadings('R:0,0,0,1024')).toBeNull();
     expect(parsePressureReadings('R:0,0,0')).toBeNull();
   });

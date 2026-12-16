@@ -511,7 +511,7 @@ export default function App() {
                     return <span key={pad} role="img" data-pressed={pressed} aria-label={`Pad ${pad + 1} ${pressed ? 'pressed' : 'released'}`}>{pad + 1}</span>;
                   })}
                 </div>
-                <PressureReadings states={input.padStates} levels={input.padLevels} />
+                <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />
               </div>
             )}
             <div className="video-window">

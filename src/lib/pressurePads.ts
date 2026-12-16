@@ -33,8 +33,9 @@ const connectionOwners = new WeakMap<Gatt, AbortSignal>();
 
 export const PRESSURE_PAD_COUNT = 4;
 export const PRESSURE_PLOT_WINDOW = 5_000;
+export type PressurePad4Pin = 'P3' | 'P4';
 export type PressureReading = { at: number; values: number[] };
-const MAX_FRAME_LENGTH = 21;
+const MAX_FRAME_LENGTH = 22;
 
 export function parsePressureFrame(line: string) {
   const frame = /^([01]{4})(?::([0-9A-V]{8}))?$/.exec(line);
@@ -50,17 +51,18 @@ export function parsePressureFrame(line: string) {
 }
 
 export function parsePressureReadings(line: string) {
-  const frame = /^R:(\d{1,4}),(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(line);
+  const frame = /^R(3?):(\d{1,4}),(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(line);
   if (!frame) return null;
-  const readings = frame.slice(1).map(Number);
-  return readings.every((value) => value <= 1023) ? readings : null;
+  const pad4Pin: PressurePad4Pin = frame[1] ? 'P3' : 'P4';
+  const values = frame.slice(2).map(Number);
+  return values.every((value) => value <= 1023) ? { values, pad4Pin } : null;
 }
 
 export async function startPressurePads(
   onMask: (mask: number) => void,
   onStatus: StatusCallback,
   signal: AbortSignal,
-  onLevels?: (levels: number[] | null) => void,
+  onLevels?: (levels: number[] | null, pad4Pin?: PressurePad4Pin) => void,
 ) {
   const bluetooth = (navigator as Navigator & { bluetooth?: Bluetooth }).bluetooth;
   if (signal.aborted) return;
@@ -105,7 +107,7 @@ export async function startPressurePads(
         const sample = parsePressureFrame(received);
         if (!sample) {
           const readings = parsePressureReadings(received);
-          if (readings) onLevels?.(readings);
+          if (readings) onLevels?.(readings.values, readings.pad4Pin);
           continue;
         }
         onMask(sample.mask);
