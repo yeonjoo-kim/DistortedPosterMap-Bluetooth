@@ -4,12 +4,11 @@ import {
   Grip,
   Pause,
   Play,
-  RotateCcw,
-  RotateCw,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { CropDialog } from './CropDialog';
+import { PressureReadings } from './PressureReadings';
 import { extractElements, loadPoster } from './lib/extract';
 import { PosterPhysics } from './lib/physics';
 import { isPadInstrument, PAD_INSTRUMENTS } from './lib/padInstruments';
@@ -26,13 +25,14 @@ const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map(
 ));
 
 type MovablePanel = 'adjust-box' | 'pressure-panel';
+const ROTATION_STEP = Math.PI / 9;
 
 export default function App() {
   const [asset, setAsset] = useState<PosterAsset | null>(null);
   const [loading, setLoading] = useState(false),
     [notice, setNotice] = useState('');
   const [about, setAbout] = useState(false),
-    [draggingPanel, setDraggingPanel] = useState<MovablePanel | null>(null);
+    [panelGesture, setPanelGesture] = useState<{ panel: MovablePanel; mode: 'move' | 'rotate' } | null>(null);
   const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS }),
     [isPerforming, setIsPerforming] = useState(false);
   const [dropActive, setDropActive] = useState(false);
@@ -53,9 +53,9 @@ export default function App() {
   const drag = useRef<{
     id: number;
     panel: MovablePanel;
-    x: number;
-    y: number;
+    start: Point;
     position: Point;
+    rotation: { center: Point; previousAngle: number; radians: number; steps: number; moved: boolean } | null;
   } | null>(null);
   settingsRef.current = settings;
   const input = usePressureInstrument(settingsRef, setNotice);
@@ -262,46 +262,84 @@ export default function App() {
   function startDrag(event: ReactPointerEvent<HTMLElement>, panel: MovablePanel) {
     const target = event.target as Element;
     const handle = target.closest('[data-drag-handle]');
+    const rotate = panel === 'pressure-panel' && target.closest('[data-rotate-corner]');
     const scrollGesture = panel === 'pressure-panel' && event.pointerType === 'touch';
     if (
       drag.current || event.button !== 0 ||
-      (!handle && (target.closest('button, a, select, summary, label') || scrollGesture))
+      (!handle && !rotate && (target.closest('button, a, select, summary, label') || scrollGesture))
     )
       return;
     const position = engineRef.current?.beginFixtureDrag(panel);
     if (!position) return;
     event.preventDefault();
+    const start = { x: event.clientX, y: event.clientY };
+    let rotation = null;
+    if (rotate) {
+      const box = event.currentTarget.getBoundingClientRect();
+      const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      rotation = {
+        center,
+        previousAngle: Math.atan2(start.y - center.y, start.x - center.x),
+        radians: 0,
+        steps: 0,
+        moved: false,
+      };
+    }
     drag.current = {
       id: event.pointerId,
       panel,
-      x: event.clientX,
-      y: event.clientY,
+      start,
       position,
+      rotation,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-    setDraggingPanel(panel);
+    setPanelGesture({ panel, mode: rotate ? 'rotate' : 'move' });
   }
   function moveDrag(event: ReactPointerEvent<HTMLElement>) {
     const value = drag.current;
     if (!value || value.id !== event.pointerId) return;
     event.preventDefault();
+    const dx = event.clientX - value.start.x, dy = event.clientY - value.start.y;
+    const rotation = value.rotation;
+    if (rotation) {
+      rotation.moved ||= Math.hypot(dx, dy) > 4;
+      if (!rotation.moved) return;
+      const angle = Math.atan2(event.clientY - rotation.center.y, event.clientX - rotation.center.x);
+      const delta = angle - rotation.previousAngle;
+      rotation.previousAngle = angle;
+      rotation.radians += Math.atan2(Math.sin(delta), Math.cos(delta));
+      const steps = Math.round(rotation.radians / ROTATION_STEP);
+      if (steps !== rotation.steps) {
+        engineRef.current?.rotateFixture(value.panel, (steps - rotation.steps) * ROTATION_STEP);
+        rotation.steps = steps;
+      }
+      return;
+    }
     const scale = projection.current.scale;
     engineRef.current?.moveFixture(value.panel, {
-      x: value.position.x + (event.clientX - value.x) / scale,
-      y: value.position.y + (event.clientY - value.y) / scale,
+      x: value.position.x + dx / scale,
+      y: value.position.y + dy / scale,
     });
   }
   function endDrag(event: ReactPointerEvent<HTMLElement>) {
     const value = drag.current;
     if (value?.id !== event.pointerId) return;
+    if (value.rotation && !value.rotation.moved && event.type === 'pointerup') {
+      engineRef.current?.rotateFixture(value.panel, event.shiftKey ? -ROTATION_STEP : ROTATION_STEP);
+    }
     drag.current = null;
-    setDraggingPanel(null);
+    setPanelGesture(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
     if (!hoveredPanels.current.has(value.panel)) engineRef.current?.endFixtureDrag(value.panel);
   }
   function movePanelWithKeys(event: ReactKeyboardEvent<HTMLElement>, panel: MovablePanel) {
     if (event.target !== event.currentTarget) return;
+    if (panel === 'pressure-panel' && (event.key === '[' || event.key === ']')) {
+      event.preventDefault();
+      engineRef.current?.rotateFixture(panel, event.key === '[' ? -ROTATION_STEP : ROTATION_STEP);
+      return;
+    }
     const offset = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     const engine = engineRef.current;
     if (!offset || !engine) return;
@@ -410,18 +448,15 @@ export default function App() {
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
             onLostPointerCapture={endDrag}
-            data-dragging={draggingPanel === 'pressure-panel'}
+            data-dragging={panelGesture?.panel === 'pressure-panel' ? panelGesture.mode : undefined}
             aria-label="Bluetooth pressure pads"
+            aria-keyshortcuts="[ ]"
             data-source="pressure"
             data-testid="pressure-status"
             data-state={input.status.state}
           >
             <div className="sound-panel-tools">
               <span className="panel-grip" data-drag-handle title="Drag panel" aria-hidden="true"><Grip size={16} /></span>
-              <button type="button" aria-label="Rotate panel left" title="Rotate panel left"
-                onClick={() => engineRef.current?.rotateFixture('pressure-panel', -Math.PI / 12)}><RotateCcw size={15} /></button>
-              <button type="button" aria-label="Rotate panel right" title="Rotate panel right"
-                onClick={() => engineRef.current?.rotateFixture('pressure-panel', Math.PI / 12)}><RotateCw size={15} /></button>
             </div>
             <div className="pressure-input">
               <div className="input-heading">
@@ -472,14 +507,18 @@ export default function App() {
                   ))}
                 </div>
               </details>
+              <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />
             </div>
+            {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((corner) => (
+              <span key={corner} data-rotate-corner={corner} aria-hidden="true" />
+            ))}
           </aside>
           <div
             ref={panelRef}
             className="mapping-panel"
             role="region"
             aria-label="Poster panel"
-            data-dragging={draggingPanel === 'adjust-box'}
+            data-dragging={panelGesture?.panel === 'adjust-box'}
             tabIndex={0}
             onKeyDown={(event) => movePanelWithKeys(event, 'adjust-box')}
             onLostPointerCapture={endDrag}

@@ -824,7 +824,6 @@ button {
 .sound-panel-tools {
   display: flex;
   align-items: center;
-  gap: 4px;
   padding: 4px 8px 0;
 }
 .sound-panel-tools .panel-grip {
@@ -834,17 +833,25 @@ button {
   color: inherit;
   user-select: none;
 }
-.sound-panel-tools button {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 26px;
-  border-radius: 5px;
-  background: #f6ffbd;
-  color: #192013;
+.input-preview {
+  --rotate-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M19 11a7 7 0 1 0 0 3m0-8v5h-5' fill='none' stroke='%23202817' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19 11a7 7 0 1 0 0 3m0-8v5h-5' fill='none' stroke='%23f6ffbd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 12 12, grab;
 }
-.input-preview[data-dragging='true'],
-.input-preview[data-dragging='true'] .panel-grip { cursor: grabbing; }
+[data-rotate-corner] {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  z-index: 1;
+  cursor: var(--rotate-cursor);
+  touch-action: none;
+}
+[data-rotate-corner='top-left'] { top: 0; left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+[data-rotate-corner='top-right'] { top: 0; right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+[data-rotate-corner='bottom-left'] { bottom: 0; left: 0; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+[data-rotate-corner='bottom-right'] { bottom: 0; right: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.input-preview[data-dragging='move'],
+.input-preview[data-dragging='move'] .panel-grip { cursor: grabbing; }
+.input-preview[data-dragging='rotate'],
+.input-preview[data-dragging='rotate'] * { cursor: var(--rotate-cursor); }
 
 .fixture-chip-layer {
   position: absolute;

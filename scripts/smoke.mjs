@@ -89,6 +89,7 @@ async function fakePressurePads(page) {
       uart.dispatchEvent(new Event('characteristicvaluechanged'));
     };
     window.disconnectPads = () => device.gatt.disconnect();
+    window.padsAreConnected = () => device.gatt.connected;
   });
 }
 
@@ -127,6 +128,10 @@ try {
     ctx.fillRect(175, 265, 105, 95);
     ctx.fillStyle = '#5938a4';
     ctx.fillRect(255, 80, 110, 70);
+    ctx.fillStyle = '#438a57';
+    ctx.fillRect(35, 370, 120, 120);
+    ctx.fillStyle = '#e3a21c';
+    ctx.fillRect(60, 80, 27, 28);
     return source.toDataURL().split(',')[1];
   }), 'base64');
   await upload(pressure, png);
@@ -138,7 +143,7 @@ try {
       (pad) => pad.dataset.pressed === 'true' ? '1' : '0',
     ).join('') === expected, states,
   );
-  await pressure.evaluate(() => window.sendPadFrame('0000\nR3:0,0,0,0\n'));
+  await pressure.evaluate(() => window.sendPadFrame('0000\n'));
   await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
   assert.equal(await pressure.evaluate(() => window.cameraRequests), 0);
   assert.equal(await pressure.locator('video').count(), 0);
@@ -149,6 +154,18 @@ try {
   record('Crop opens Bluetooth directly and the interface exposes pressure only');
 
   const soundPanel = pressure.getByRole('complementary', { name: 'Bluetooth pressure pads' });
+  const readings = soundPanel.locator('.pressure-diagnostics');
+  await readings.getByText('Pad states (0 = released, 1 = pressed)', { exact: false }).waitFor();
+  await pressure.evaluate(() => window.sendPadFrame('0000\nR3:9,17,29,47\n'));
+  await readings.getByText('Pressure readings (0–1023)', { exact: false }).waitFor();
+  assert.deepEqual(await readings.locator('output').allTextContents(), ['9', '17', '29', '47']);
+  await readings.getByText('Pad 4 (P3)', { exact: true }).waitFor();
+  assert.deepEqual(await readings.locator('canvas').evaluateAll((nodes) => nodes.map((node) =>
+    node.getContext('2d').getImageData(0, 0, node.width, node.height).data.some((value) => value === 255))),
+  [true, true, true, true]);
+  await readings.getByText('Sensor readings', { exact: true }).click();
+  record('The pressure graphs show four distinct analog readings and fall back to 0/1 for state-only input');
+
   await pressure.getByText('Pad sounds', { exact: true }).click();
   const picks = pressure.locator('.pad-sounds select');
   await picks.last().waitFor();
@@ -162,16 +179,38 @@ try {
     const box = document.querySelector('.input-preview').getBoundingClientRect();
     return box.x < x - 120 && box.y > y + 20;
   }, panelBefore);
-  const rotateRight = soundPanel.getByRole('button', { name: 'Rotate panel right' });
-  await rotateRight.click();
   const panelAngle = (expected) => pressure.waitForFunction((angle) => {
     const transform = getComputedStyle(document.querySelector('.input-preview')).transform;
     const matrix = new DOMMatrixReadOnly(transform);
     return Math.abs(Math.atan2(matrix.b, matrix.a) - angle) < 0.001;
   }, expected);
-  await panelAngle(Math.PI / 12);
+  assert.equal(await soundPanel.getByRole('button', { name: /Rotate panel/ }).count(), 0);
+  const corner = soundPanel.locator('[data-rotate-corner="top-right"]');
+  const cornerStart = await corner.boundingBox();
+  const cornerPoint = { x: cornerStart.x + cornerStart.width - 8, y: cornerStart.y + 7 };
+  await pressure.mouse.move(cornerPoint.x, cornerPoint.y);
+  assert.match(await pressure.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)).cursor, cornerPoint), /data:image\/svg/);
+  await pressure.mouse.click(cornerPoint.x, cornerPoint.y);
+  await panelAngle(Math.PI / 9);
+  await soundPanel.press('[');
+  await panelAngle(0);
+  const rotationBounds = await soundPanel.boundingBox();
+  const center = { x: rotationBounds.x + rotationBounds.width / 2, y: rotationBounds.y + rotationBounds.height / 2 };
+  const rotationCorner = await corner.boundingBox();
+  const from = { x: rotationCorner.x + rotationCorner.width - 8, y: rotationCorner.y + 7 };
+  const startAngle = Math.atan2(from.y - center.y, from.x - center.x);
+  const radius = Math.hypot(from.y - center.y, from.x - center.x);
+  await pressure.mouse.move(from.x, from.y);
+  await pressure.mouse.down();
+  for (let step = 1; step <= 8; step++) {
+    const theta = startAngle + step * 0.09;
+    await pressure.mouse.move(center.x + Math.cos(theta) * radius, center.y + Math.sin(theta) * radius);
+  }
+  await pressure.mouse.up();
+  await panelAngle(2 * Math.PI / 9);
   await picks.last().selectOption('lowDrum');
-  await soundPanel.getByRole('button', { name: 'Rotate panel left' }).click();
+  await soundPanel.press('[');
+  await soundPanel.press('[');
   await panelAngle(0);
   await picks.last().selectOption('kickBass');
   await pressure.getByText('Pad sounds', { exact: true }).click();
@@ -201,6 +240,7 @@ try {
   await padState('0100');
   await pressure.getByText('No pad readings.', { exact: false }).waitFor();
   await padState('0000');
+  assert.equal(await readings.locator('output').count(), 0);
   await pressure.evaluate(() => window.sendPadFrame('0001\n'));
   await padState('0001');
   await pressure.evaluate(() => window.disconnectPads());
@@ -236,13 +276,17 @@ try {
         { id: 'pressure-panel', x: 550, y: 410, width: 130, height: 130 },
       ]);
       const initial = engine.entities.length;
+      const areaById = Object.fromEntries(engine.entities.map(({ element, areaWeight }) => [element.id, areaWeight]));
+      const posterArea = asset.width * asset.height;
       const backdrop = [...engine.entities].sort((a, b) => b.areaWeight - a.areaWeight)[0];
       const backdropId = backdrop.element.id;
       const chipFrames = [];
+      const fractureFrames = [];
       let frame = 0;
       const step = (count, level, mask = 1) => {
         for (let i = 0; i < count; i++) {
           engine.update(1000 / 60, mask, [level, 0, 0, 0]);
+          if (engine.completedTrails.length > fractureFrames.length) fractureFrames.push(frame);
           for (const item of engine.fixtures.filter(({ chip }) => chip)) {
             if (!chipFrames.some(({ id }) => id === item.id)) {
               chipFrames.push({ id: item.id, frame, posterCuts: engine.completedTrails.length });
@@ -254,6 +298,7 @@ try {
       step(4, 1023);
       const first = { released: engine.entities.filter(({ body }) => !body.isStatic).length,
         fractures: engine.completedTrails.length, backdropStillPinned: backdrop.body.isStatic };
+      const firstSourceFraction = areaById[engine.completedTrails[0]?.id] / posterArea;
       step(180, 1023);
       const earlyCuts = engine.completedTrails.filter(({ id }) => id === backdropId || id.startsWith(backdropId + '.')).length;
       const anchoredCore = engine.entities.some(({ body, element }) => body.isStatic && element.id.startsWith(backdropId + '.'));
@@ -271,17 +316,19 @@ try {
       };
       const soft = velocity(220), firm = velocity(950);
       engine.dispose();
-      return { first, initial, earlyCuts, anchoredCore, final, finalCuts, cutsAtRest, soft, firm, chipFrames };
+      return { first, firstSourceFraction, fractureFrames, initial, earlyCuts, anchoredCore, final, finalCuts, cutsAtRest, soft, firm, chipFrames };
     }, png.toString('base64'));
     assert(stats.initial >= 4);
-    assert.deepEqual(stats.first, { released: 1, fractures: 0, backdropStillPinned: true });
+    assert.deepEqual(stats.first, { released: 1, fractures: 1, backdropStillPinned: true });
+    assert(stats.firstSourceFraction >= 0.05 && stats.firstSourceFraction < 0.07, JSON.stringify(stats));
+    assert(stats.fractureFrames[4] < 35 && stats.fractureFrames[5] - stats.fractureFrames[4] >= 28, JSON.stringify(stats));
     assert(stats.earlyCuts >= 1 && stats.anchoredCore && stats.final >= 4 && stats.finalCuts === stats.cutsAtRest,
       JSON.stringify(stats));
     assert(stats.firm > stats.soft * 2, JSON.stringify(stats));
     assert.deepEqual(stats.chipFrames.map(({ id }) => id), ['tape-0', 'wordmark', 'pressure-panel']);
     assert(stats.chipFrames.every(({ frame, posterCuts }, index, cuts) =>
       posterCuts > 0 && (!index || frame - cuts[index - 1].frame >= 50)), JSON.stringify(stats));
-    record('Poster and background break progressively, fixtures follow in stages, and harder pressure increases speed');
+    record('The first five cuts start with a medium region, then the poster returns to the prior cadence');
   }
 
   const drumStart = await pressure.evaluate(() => {
@@ -378,6 +425,12 @@ try {
     ['darkPad', 'meadowFlute', 'lowDrum', 'kickBass']);
   record('All pads offer 21 sounds, the selected voice plays, and the assignments survive reload');
 
+  await pressure.evaluate(() => window.sendPadFrame('0000\nR3:1,2,3,4\n'));
+  await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
+  await pressure.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  assert.equal(await pressure.evaluate(() => window.padsAreConnected()), false);
+  await readings.getByText('Waiting for pad signals…', { exact: true }).waitFor();
+  record('Leaving the page disconnects Bluetooth and clears the readings');
 
   assert.deepEqual(errors, []);
   console.log(`Browser checks passed (${production ? 'production' : 'development'}).`);

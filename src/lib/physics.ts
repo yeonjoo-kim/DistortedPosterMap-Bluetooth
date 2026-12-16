@@ -23,6 +23,9 @@ import type {
   Telemetry,
 } from './types';
 
+const OPENING_PIECES = 5;
+const PRESSURE_FRACTURE_INTERVAL = 0.48;
+
 interface Entity {
   element: PosterElement;
   body: Matter.Body;
@@ -83,6 +86,7 @@ export class PosterPhysics {
   private pressureQueue: Entity[] | null = null;
   private pressureBackdrop: Entity | null = null;
   private pressureWork = 0;
+  private openingPieces = 0;
   private nextPressureRelease = 0.008;
   private nextPressureFracture = 0.64;
   private nextBackdropFracture = 2.7;
@@ -405,13 +409,55 @@ export class PosterPhysics {
     Matter.Body.setStatic(entity.body, false);
   }
 
+  private releaseOpeningPiece(queue: Entity[], posterArea: number) {
+    const targetArea = posterArea * 0.014;
+    const middleArea = posterArea * 0.065;
+    const byDistanceFromMiddle = (a: Entity, b: Entity) =>
+      Math.abs(a.areaWeight - middleArea) - Math.abs(b.areaWeight - middleArea);
+    const regions = [...queue].sort(byDistanceFromMiddle);
+    const candidates = this.pressureBackdrop ? [...regions, this.pressureBackdrop] : regions;
+    for (const piece of candidates) {
+      if (piece.areaWeight < targetArea || !this.canSplit(piece)) continue;
+      const fragments = this.fracture(piece, clamp(targetArea / piece.areaWeight, 0.04, 0.30), true);
+      const core = fragments?.find(({ body }) => body.isStatic);
+      if (!core) continue;
+      if (piece === this.pressureBackdrop) this.pressureBackdrop = core;
+      else queue[queue.indexOf(piece)] = core;
+      return true;
+    }
+    // Thin regions can be visible without having enough pixels to split.
+    const piece = regions.find(({ areaWeight }) => areaWeight <= posterArea * 0.2);
+    if (!piece) return false;
+    queue.splice(queue.indexOf(piece), 1);
+    this.releasePressurePiece(piece);
+    return true;
+  }
+
   private advancePressureBreakup() {
     const work = this.pressureWork;
     const queue = this.pressureQueue!;
+    const posterArea = this.asset.width * this.asset.height;
+    if (this.openingPieces < OPENING_PIECES) {
+      if (work < this.nextPressureRelease) return;
+      if (this.releaseOpeningPiece(queue, posterArea)) {
+        this.openingPieces++;
+        if (this.openingPieces < OPENING_PIECES) {
+          this.nextPressureRelease = work + 0.11;
+        } else {
+          queue.sort((a, b) => a.areaWeight - b.areaWeight);
+          this.nextPressureRelease = work + 0.25;
+          this.nextPressureFracture = work + PRESSURE_FRACTURE_INTERVAL;
+        }
+        return;
+      }
+      this.openingPieces = OPENING_PIECES;
+      queue.sort((a, b) => a.areaWeight - b.areaWeight);
+    }
+
     const backdrop = this.pressureBackdrop;
     const nextPiece = queue[0];
     if (nextPiece) {
-      const fraction = nextPiece.areaWeight / (this.asset.width * this.asset.height);
+      const fraction = nextPiece.areaWeight / posterArea;
       const releaseAt = fraction > 0.2 ? Math.max(this.nextPressureRelease, 1 + fraction * 4) : this.nextPressureRelease;
       if (work >= releaseAt) {
         queue.shift();
@@ -434,7 +480,7 @@ export class PosterPhysics {
       }
       if (candidate) this.fracture(candidate, clamp(0.07 + work * 0.006, 0.07, 0.20));
     }
-    this.nextPressureFracture = work + 0.48;
+    this.nextPressureFracture = work + PRESSURE_FRACTURE_INTERVAL;
   }
 
   private advanceFixtureBreakup() {
