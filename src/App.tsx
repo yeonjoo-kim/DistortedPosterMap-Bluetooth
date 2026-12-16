@@ -510,6 +510,16 @@ export default function App() {
                     return <span key={pad} role="img" data-pressed={pressed} aria-label={`Pad ${pad + 1} ${pressed ? 'pressed' : 'released'}`}>{pad + 1}</span>;
                   })}
                 </div>
+                {input.padLevels && (
+                  <details className="pressure-diagnostics">
+                    <summary>Sensor readings</summary>
+                    <ol>
+                      {input.padLevels.map((level, pad) => (
+                        <li key={pad}>Pad {pad + 1} ({['P0', 'P1', 'P2', 'P4'][pad]}) <output>{level}</output></li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
               </div>
             )}
             <div className="video-window">

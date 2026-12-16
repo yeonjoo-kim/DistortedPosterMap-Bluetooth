@@ -32,11 +32,26 @@ type Gatt = NonNullable<BluetoothDevice['gatt']>;
 const connectionOwners = new WeakMap<Gatt, AbortSignal>();
 
 export const PRESSURE_PAD_COUNT = 4;
+const MAX_FRAME_LENGTH = 13;
+
+export function parsePressureFrame(line: string) {
+  const frame = /^([01]{4})(?::([0-9A-V]{8}))?$/.exec(line);
+  if (!frame) return null;
+  const [, states, readings] = frame;
+  let mask = 0;
+  const levels: number[] | null = readings ? [] : null;
+  for (let pad = 0; pad < PRESSURE_PAD_COUNT; pad++) {
+    if (states[pad] === '1') mask |= 1 << pad;
+    if (readings) levels?.push(Number.parseInt(readings.slice(pad * 2, pad * 2 + 2), 32));
+  }
+  return { mask, levels };
+}
 
 export async function startPressurePads(
   onMask: (mask: number) => void,
   onStatus: StatusCallback,
   signal: AbortSignal,
+  onLevels?: (levels: number[] | null) => void,
 ) {
   const bluetooth = (navigator as Navigator & { bluetooth?: Bluetooth }).bluetooth;
   if (signal.aborted) return;
@@ -54,15 +69,17 @@ export async function startPressurePads(
   let setupTimer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let streaming = false;
-  let frame = 0, bits = 0, valid = true;
+  let line = '';
+  let discard = false;
 
   function expectFrame() {
     clearTimeout(timer);
     timer = setTimeout(() => {
       streaming = false;
-      valid = valid && bits === 0;
-      frame = bits = 0;
+      discard = discard || line.length > 0;
+      line = '';
       onMask(0);
+      onLevels?.(null);
       onStatus({ state: 'stale', message: 'No pad readings. Check the micro:bit firmware and power.' });
     }, FRAME_TIMEOUT);
   }
@@ -73,21 +90,22 @@ export async function startPressurePads(
     for (let index = 0; index < bytes.byteLength; index++) {
       const byte = bytes.getUint8(index);
       if (byte === 10) {
-        if (valid && bits === PRESSURE_PAD_COUNT) {
-          onMask(frame);
-          expectFrame();
-          if (!streaming) {
-            clearTimeout(setupTimer);
-            streaming = true;
-            onStatus({ state: 'connected', message: 'micro:bit connected' });
-          }
+        const sample = discard ? null : parsePressureFrame(line);
+        line = '';
+        discard = false;
+        if (!sample) continue;
+        onMask(sample.mask);
+        onLevels?.(sample.levels);
+        expectFrame();
+        if (!streaming) {
+          clearTimeout(setupTimer);
+          streaming = true;
+          onStatus({ state: 'connected', message: 'micro:bit connected' });
         }
-        frame = bits = 0;
-        valid = true;
-      } else if ((byte === 48 || byte === 49) && bits < PRESSURE_PAD_COUNT) {
-        frame |= (byte - 48) << bits++;
+      } else if (line.length < MAX_FRAME_LENGTH && !discard) {
+        line += String.fromCharCode(byte);
       } else {
-        valid = false;
+        discard = true;
       }
     }
   }
@@ -112,6 +130,7 @@ export async function startPressurePads(
     cleanup();
     if (signal.aborted) return;
     onMask(0);
+    onLevels?.(null);
     onStatus({ state: 'stale', message: 'micro:bit disconnected.' });
   }
 

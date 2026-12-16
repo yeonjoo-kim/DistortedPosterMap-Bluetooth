@@ -25,6 +25,7 @@ export function useMotionInstrument(
   });
   const pressureMask = useRef(0);
   const [pads, setPads] = useState(0);
+  const [padLevels, setPadLevels] = useState<number[] | null>(null);
   const [sample, setSample] = useState<MotionSample | null>(null);
   const [sound, setSound] = useState<
     'locked' | 'running' | 'muted' | 'unavailable'
@@ -87,6 +88,7 @@ export function useMotionInstrument(
   const stopInput = useCallback(() => {
     controller.current?.abort();
     receivePads(0);
+    setPadLevels(null);
     controller.current = null;
     setSource(null);
     setSample(null);
@@ -100,6 +102,7 @@ export function useMotionInstrument(
     (next: InputSource) => {
       controller.current?.abort();
       receivePads(0);
+      setPadLevels(null);
       const control = new AbortController();
       controller.current = control;
       setSource(next);
@@ -122,7 +125,7 @@ export function useMotionInstrument(
       if (next === 'pressure')
         void startPressurePads((mask) => {
           if (!control.signal.aborted) receivePads(mask);
-        }, onStatus, control.signal);
+        }, onStatus, control.signal, setPadLevels);
       else if (next === 'sensor')
         void startDeviceMotion(onSample, onStatus, control.signal);
       else if (videoRef.current)
@@ -185,6 +188,7 @@ export function useMotionInstrument(
   return {
     source,
     pads,
+    padLevels,
     pressureMask,
     status,
     sample,

@@ -821,6 +821,9 @@ button {
   border-radius: 6px;
   padding: 4px 8px;
 }
+.pressure-diagnostics { margin: 0 12px 10px; }
+.pressure-diagnostics ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.pressure-diagnostics li { display: flex; justify-content: space-between; }
 .pressure-pads {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

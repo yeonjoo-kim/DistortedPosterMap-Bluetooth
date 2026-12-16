@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { startPressurePads } from './pressurePads';
+import { parsePressureFrame, startPressurePads } from './pressurePads';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -10,6 +10,17 @@ function withBluetooth(requestDevice: () => Promise<unknown>) {
   vi.stubGlobal('window', { isSecureContext: true });
   vi.stubGlobal('navigator', { bluetooth: { requestDevice } });
 }
+
+describe('pressure pad frames', () => {
+  it('keeps pads 3 and 4 independent with or without raw diagnostics', () => {
+    expect(parsePressureFrame('0010')).toEqual({ mask: 4, levels: null });
+    expect(parsePressureFrame('0001')).toEqual({ mask: 8, levels: null });
+    expect(parsePressureFrame('0010:02006A01')).toEqual({ mask: 4, levels: [2, 0, 202, 1] });
+    expect(parsePressureFrame('0001:000107VV')).toEqual({ mask: 8, levels: [0, 1, 7, 1023] });
+    expect(parsePressureFrame('0011:0000A0B0')).toEqual({ mask: 12, levels: [0, 0, 320, 352] });
+    expect(parsePressureFrame('0010:02006Z01')).toBeNull();
+  });
+});
 
 describe('Bluetooth setup status', () => {
   it('lets the browser keep searching and shows setup guidance when the chooser is closed', async () => {
