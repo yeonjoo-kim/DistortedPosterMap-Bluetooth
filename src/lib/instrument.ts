@@ -25,6 +25,7 @@ export class PosterInstrument {
   private noiseBuffer: AudioBuffer | null = null;
   private padBusOpen = false;
   private readonly nextPadHit = DEFAULT_PAD_INSTRUMENTS.map(() => 0);
+  private readonly heldPadNotes: Array<(() => void) | undefined> = DEFAULT_PAD_INSTRUMENTS.map(() => undefined);
   private readonly lastPadInstrument: PadInstrumentId[] = [...DEFAULT_PAD_INSTRUMENTS];
   private filter: BiquadFilterNode | null = null;
   private sine: OscillatorNode | null = null;
@@ -176,15 +177,20 @@ export class PosterInstrument {
       this.padBusOpen = true;
     }
     for (const [pad, preset] of instruments.entries()) {
-      if (!(mask & (1 << pad))) {
-        this.nextPadHit[pad] = 0;
-      } else if (preset !== this.lastPadInstrument[pad] || now >= this.nextPadHit[pad]) {
-        const instrument = PAD_INSTRUMENTS[preset];
-        this.playPadNote(ctx, bus, instrument);
-        this.lastPadInstrument[pad] = preset;
-        this.nextPadHit[pad] = now + instrument.interval;
-      }
+      const pressed = Boolean(mask & (1 << pad));
+      if (!pressed || preset !== this.lastPadInstrument[pad]) this.releasePad(pad);
+      if (!pressed || this.heldPadNotes[pad] || now < this.nextPadHit[pad]) continue;
+      const instrument: PadInstrument = PAD_INSTRUMENTS[preset];
+      this.heldPadNotes[pad] = this.playPadNote(ctx, bus, instrument);
+      this.lastPadInstrument[pad] = preset;
+      this.nextPadHit[pad] = now + (instrument.interval ?? 0);
     }
+  }
+
+  private releasePad(pad: number) {
+    this.heldPadNotes[pad]?.();
+    this.heldPadNotes[pad] = undefined;
+    this.nextPadHit[pad] = 0;
   }
 
   private playPadNote(ctx: AudioContext, bus: GainNode, instrument: PadInstrument) {
@@ -192,13 +198,12 @@ export class PosterInstrument {
     const end = now + instrument.decay;
     const envelope = ctx.createGain();
     envelope.gain.setValueAtTime(0.0001, now);
-    envelope.gain.linearRampToValueAtTime(1, now + (instrument.attack ?? 0.003));
-    for (const offset of instrument.retrigger ?? []) {
-      envelope.gain.exponentialRampToValueAtTime(0.15, now + offset);
-      envelope.gain.linearRampToValueAtTime(1, now + offset + 0.003);
-    }
-    envelope.gain.exponentialRampToValueAtTime(0.0001, end);
+    const sustain = instrument.sustain;
+    const peak = sustain === undefined ? 1 : Math.min(1, sustain * 1.6);
+    envelope.gain.linearRampToValueAtTime(peak, now + (instrument.attack ?? 0.003));
+    envelope.gain.exponentialRampToValueAtTime(sustain ?? 0.0001, end);
     envelope.connect(bus);
+    const sources: AudioScheduledSourceNode[] = [];
     let layers = 0;
     const connect = (source: AudioScheduledSourceNode, level: number, filter?: BiquadFilterNode) => {
       const gain = ctx.createGain();
@@ -210,6 +215,7 @@ export class PosterInstrument {
         source.connect(gain);
       }
       gain.connect(envelope);
+      sources.push(source);
       layers++;
       source.onended = () => {
         source.disconnect();
@@ -218,7 +224,7 @@ export class PosterInstrument {
         if (--layers === 0) envelope.disconnect();
       };
       source.start(now);
-      source.stop(end + 0.005);
+      if (sustain === undefined) source.stop(end + 0.005);
     };
     const makeFilter = (definition: PadToneFilter) => {
       const filter = ctx.createBiquadFilter();
@@ -233,13 +239,36 @@ export class PosterInstrument {
       tone.type = voice.type;
       tone.frequency.setValueAtTime(voice.start, now);
       if (voice.end) tone.frequency.exponentialRampToValueAtTime(voice.end, now + instrument.decay * 0.45);
+      if (instrument.vibrato && voice === instrument.tones?.[0]) {
+        const vibrato = ctx.createOscillator();
+        vibrato.frequency.setValueAtTime(instrument.vibrato.rate, now);
+        const depth = ctx.createGain();
+        depth.gain.setValueAtTime(0, now + 0.14);
+        depth.gain.linearRampToValueAtTime(instrument.vibrato.depth, now + 0.38);
+        vibrato.connect(depth);
+        depth.connect(tone.frequency);
+        vibrato.start(now);
+        tone.addEventListener('ended', () => {
+          vibrato.stop();
+          vibrato.disconnect();
+          depth.disconnect();
+        }, { once: true });
+      }
       connect(tone, voice.level, voice.filter && makeFilter(voice.filter));
     }
     if (instrument.noise && this.noiseBuffer) {
       const noise = ctx.createBufferSource();
       noise.buffer = this.noiseBuffer;
+      noise.loop = sustain !== undefined;
       connect(noise, instrument.noise.level, makeFilter(instrument.noise));
     }
+    if (sustain === undefined) return;
+    return () => {
+      const release = ctx.currentTime;
+      envelope.gain.cancelAndHoldAtTime(release);
+      envelope.gain.setTargetAtTime(0.0001, release, 0.032);
+      for (const source of sources) source.stop(release + 0.22);
+    };
   }
 
   silencePads() {
@@ -248,7 +277,7 @@ export class PosterInstrument {
     this.padBus.gain.cancelScheduledValues(now);
     this.padBus.gain.setTargetAtTime(0, now, 0.006);
     this.padBusOpen = false;
-    this.nextPadHit.fill(0);
+    for (const pad of this.heldPadNotes.keys()) this.releasePad(pad);
   }
 
   mute(value: boolean) {

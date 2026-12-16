@@ -12,16 +12,25 @@ function useStorage(values?: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('techno pad assignments', () => {
-  it('supplies 20 instruments and a four-voice default kit', () => {
+  it('supplies 21 instruments and a four-voice default kit', () => {
     useStorage();
-    expect(Object.keys(PAD_INSTRUMENTS)).toHaveLength(20);
+    expect(Object.keys(PAD_INSTRUMENTS)).toHaveLength(21);
     expect(loadPadInstruments()).toEqual(DEFAULT_PAD_INSTRUMENTS);
   });
 
   it('keeps valid choices and maps replaced presets without clearing other pads', () => {
     useStorage(['kick', 'softPad', 'synthBass', 'invalid']);
-    expect(loadPadInstruments()).toEqual(['kick', 'darkPad', 'acidBass', 'acidBass']);
-    savePadInstruments(['rumbleKick', 'clap', 'ride', 'dubChord']);
-    expect(loadPadInstruments()).toEqual(['rumbleKick', 'clap', 'ride', 'dubChord']);
+    expect(loadPadInstruments()).toEqual(['kick', 'darkPad', 'kickBass', 'kickBass']);
+    savePadInstruments(['rumbleKick', 'dustShaker', 'ride', 'dubChord']);
+    expect(loadPadInstruments()).toEqual(['rumbleKick', 'dustShaker', 'ride', 'dubChord']);
+  });
+
+  it('migrates the six replaced sounds and flags the sustained voices', () => {
+    useStorage(['noiseSweep', 'hoover', 'metalStab', 'acidBass']);
+    expect(loadPadInstruments()).toEqual(['deepKick', 'shadowPad', 'minorStab', 'kickBass']);
+    useStorage(['cowbell', 'clap', 'subBass', 'darkPad']);
+    expect(loadPadInstruments()).toEqual(['lowPerc', 'dustShaker', 'subBass', 'darkPad']);
+    expect(Object.entries(PAD_INSTRUMENTS).filter(([, voice]) => 'sustain' in voice).map(([id]) => id))
+      .toEqual(['subBass', 'shadowPad', 'darkPad', 'meadowFlute']);
   });
 });

@@ -10,13 +10,12 @@ type Tone = {
 export type PadInstrument = {
   name: string;
   family: 'Drums and percussion' | 'Synthesizers';
-  interval: number;
   decay: number;
   attack?: number;
-  retrigger?: readonly number[];
+  vibrato?: { rate: number; depth: number };
   tones?: readonly Tone[];
   noise?: PadToneFilter & { level: number };
-};
+} & ({ interval: number; sustain?: never } | { sustain: number; interval?: never });
 
 const beat = 60 / 130;
 
@@ -37,10 +36,16 @@ export const PAD_INSTRUMENTS = {
     ],
     noise: { type: 'bandpass', frequency: 220, end: 92, q: 1.4, level: 0.23 },
   },
-  clap: {
-    name: 'Machine Clap', family: 'Drums and percussion', interval: beat * 2, decay: 0.17,
-    attack: 0.008, retrigger: [0.012, 0.024],
-    noise: { type: 'bandpass', frequency: 1150, end: 1750, q: 0.9, level: 0.66 },
+  deepKick: {
+    name: 'Deep Kick', family: 'Drums and percussion', interval: beat, decay: 0.41,
+    tones: [
+      { type: 'sine', start: 122, end: 42, level: 0.79 },
+      { type: 'sine', start: 176, end: 84, level: 0.20 },
+    ],
+  },
+  dustShaker: {
+    name: 'Dust Shaker', family: 'Drums and percussion', interval: beat / 4, decay: 0.095,
+    attack: 0.019, noise: { type: 'bandpass', frequency: 4600, end: 5900, q: 1.1, level: 0.48 },
   },
   snare: {
     name: 'Machine Snare', family: 'Drums and percussion', interval: beat, decay: 0.14,
@@ -81,21 +86,28 @@ export const PAD_INSTRUMENTS = {
     ],
     noise: { type: 'bandpass', frequency: 480, end: 240, q: 2.7, level: 0.12 },
   },
-  cowbell: {
-    name: 'Machine Cowbell', family: 'Drums and percussion', interval: beat / 2, decay: 0.17,
+  lowPerc: {
+    name: 'Low Percussion', family: 'Drums and percussion', interval: beat / 2, decay: 0.14,
     tones: [
-      { type: 'square', start: 555, level: 0.24, filter: { type: 'bandpass', frequency: 1420, q: 1.1 } },
-      { type: 'square', start: 845, level: 0.19, filter: { type: 'bandpass', frequency: 1420, q: 1.1 } },
+      { type: 'sine', start: 182, end: 142, level: 0.46 },
+      { type: 'triangle', start: 429, end: 305, level: 0.17 },
+    ],
+    noise: { type: 'bandpass', frequency: 1120, end: 530, q: 2, level: 0.19 },
+  },
+  kickBass: {
+    name: 'Kick Bass', family: 'Synthesizers', interval: beat / 2, decay: 0.25,
+    tones: [
+      { type: 'sine', start: 112, end: 55, level: 0.65 },
+      { type: 'triangle', start: 110, end: 55, level: 0.28, filter: { type: 'lowpass', frequency: 700, end: 180 } },
     ],
   },
-  acidBass: {
-    name: 'Acid Bass', family: 'Synthesizers', interval: beat / 2, decay: 0.23,
-    tones: [{ type: 'sawtooth', start: 82.41, end: 73.42, level: 0.38,
-      filter: { type: 'lowpass', frequency: 1850, end: 260, q: 9 } }],
-  },
   subBass: {
-    name: 'Sub Bass', family: 'Synthesizers', interval: beat, decay: 0.40, attack: 0.022,
-    tones: [{ type: 'sine', start: 55, level: 0.64 }, { type: 'triangle', start: 110, level: 0.13 }],
+    name: 'Sub Bass', family: 'Synthesizers', sustain: 0.29, decay: 0.40, attack: 0.022,
+    tones: [
+      { type: 'sine', start: 55, level: 0.72 },
+      { type: 'triangle', start: 110, level: 0.30 },
+      { type: 'sine', start: 165, level: 0.15 },
+    ],
   },
   rollingBass: {
     name: 'Rolling Bass', family: 'Synthesizers', interval: beat / 4, decay: 0.12, attack: 0.006,
@@ -121,21 +133,21 @@ export const PAD_INSTRUMENTS = {
       { type: 'sawtooth', start: 493.88, level: 0.19, filter: { type: 'lowpass', frequency: 2900, end: 650 } },
     ],
   },
-  metalStab: {
-    name: 'Metal Stab', family: 'Synthesizers', interval: beat / 2, decay: 0.28,
+  minorStab: {
+    name: 'Minor Chord Stab', family: 'Synthesizers', interval: beat / 2, decay: 0.33, attack: 0.009,
     tones: [
-      { type: 'triangle', start: 523.25, level: 0.34 },
-      { type: 'sine', start: 1247, end: 1031, level: 0.19 },
-      { type: 'sine', start: 1921, level: 0.12 },
+      { type: 'triangle', start: 196, level: 0.30, filter: { type: 'lowpass', frequency: 1250, end: 510 } },
+      { type: 'triangle', start: 233.08, level: 0.21 },
+      { type: 'sine', start: 293.66, level: 0.17 },
     ],
-    noise: { type: 'bandpass', frequency: 2950, q: 3.5, level: 0.1 },
   },
-  hoover: {
-    name: 'Hoover', family: 'Synthesizers', interval: beat, decay: 0.46, attack: 0.035,
+  shadowPad: {
+    name: 'Shadow Pad', family: 'Synthesizers', sustain: 0.56, decay: 0.86, attack: 0.24,
     tones: [
-      { type: 'sawtooth', start: 154, end: 220, level: 0.22, filter: { type: 'lowpass', frequency: 1900, end: 3000 } },
-      { type: 'sawtooth', start: 159, end: 224, level: 0.21, filter: { type: 'lowpass', frequency: 1800, end: 2700 } },
-      { type: 'square', start: 80, end: 110, level: 0.13, filter: { type: 'lowpass', frequency: 1050 } },
+      { type: 'sine', start: 98, level: 0.37 },
+      { type: 'triangle', start: 146.83, level: 0.24, filter: { type: 'lowpass', frequency: 690, end: 280 } },
+      { type: 'triangle', start: 147.36, level: 0.19, filter: { type: 'lowpass', frequency: 615, end: 320 } },
+      { type: 'sine', start: 233.08, level: 0.12 },
     ],
   },
   organ: {
@@ -148,33 +160,45 @@ export const PAD_INSTRUMENTS = {
     ],
   },
   darkPad: {
-    name: 'Dark Pad', family: 'Synthesizers', interval: beat * 2, decay: 1.2, attack: 0.18,
+    name: 'Dark Pad', family: 'Synthesizers', sustain: 0.58, decay: 0.75, attack: 0.18,
     tones: [
       { type: 'triangle', start: 146.83, level: 0.32, filter: { type: 'lowpass', frequency: 800, end: 410 } },
       { type: 'sine', start: 174.61, level: 0.28 },
       { type: 'triangle', start: 219, level: 0.17, filter: { type: 'lowpass', frequency: 850, end: 350 } },
     ],
   },
-  noiseSweep: {
-    name: 'Noise Sweep', family: 'Synthesizers', interval: beat * 2, decay: 0.86, attack: 0.28,
-    noise: { type: 'bandpass', frequency: 520, end: 6800, q: 1.2, level: 0.63 },
+  meadowFlute: {
+    name: 'Meadow Flute', family: 'Synthesizers', sustain: 0.52, decay: 0.48, attack: 0.11,
+    vibrato: { rate: 4.8, depth: 3.0 },
+    tones: [
+      { type: 'sine', start: 392, level: 0.53 },
+      { type: 'sine', start: 784, level: 0.034 },
+      { type: 'sine', start: 1176, level: 0.015 },
+    ],
+    noise: { type: 'bandpass', frequency: 1450, q: 0.85, level: 0.11 },
   },
 } satisfies Record<string, PadInstrument>;
 
 export type PadInstrumentId = keyof typeof PAD_INSTRUMENTS;
-export const DEFAULT_PAD_INSTRUMENTS = ['kick', 'clap', 'hiHat', 'acidBass'] as const;
+export const DEFAULT_PAD_INSTRUMENTS = ['kick', 'dustShaker', 'hiHat', 'kickBass'] as const;
 const STORAGE_KEY = 'distortedpostermap.pad-instruments';
 
 const previousSounds = new Map<string, PadInstrumentId>([
   ['crash', 'ride'],
-  ['shaker', 'openHat'],
+  ['shaker', 'dustShaker'],
+  ['clap', 'dustShaker'],
+  ['cowbell', 'lowPerc'],
   ['woodblock', 'rimshot'],
-  ['synthBass', 'acidBass'],
+  ['synthBass', 'kickBass'],
+  ['acidBass', 'kickBass'],
   ['pluck', 'raveStab'],
-  ['chime', 'metalStab'],
-  ['glassBell', 'metalStab'],
+  ['chime', 'minorStab'],
+  ['glassBell', 'minorStab'],
+  ['metalStab', 'minorStab'],
   ['marimba', 'dubChord'],
-  ['lead', 'hoover'],
+  ['lead', 'shadowPad'],
+  ['hoover', 'shadowPad'],
+  ['noiseSweep', 'deepKick'],
   ['pulse', 'rollingBass'],
   ['softPad', 'darkPad'],
 ]);
