@@ -193,6 +193,10 @@ export class PosterInstrument {
     const envelope = ctx.createGain();
     envelope.gain.setValueAtTime(0.0001, now);
     envelope.gain.linearRampToValueAtTime(1, now + (instrument.attack ?? 0.003));
+    for (const offset of instrument.retrigger ?? []) {
+      envelope.gain.exponentialRampToValueAtTime(0.15, now + offset);
+      envelope.gain.linearRampToValueAtTime(1, now + offset + 0.003);
+    }
     envelope.gain.exponentialRampToValueAtTime(0.0001, end);
     envelope.connect(bus);
     let layers = 0;

@@ -57,7 +57,7 @@ This V2 firmware advertises directly in normal operation without an operating-sy
 
 ### Choose sounds for the pressure pads
 
-In Bluetooth Pressure Pads mode, pads 1–4 default to **Kick**, **Snare**, **Hi-hat** and **Tom**. Open **Pad sounds** in the Bluetooth panel and choose from 20 drum, percussion, and synthesizer sounds for each pad. The choices are saved in the current browser. Each press starts a hit, and holding the pad repeats it. Release stops that pad’s repeats while the last hit decays naturally. The existing **Sound** and **Pause** controls also apply to the pad sounds. The browser synthesizes the sounds locally.
+In Bluetooth Pressure Pads mode, pads 1–4 default to **Techno Kick**, **Machine Clap**, **Closed Hi-hat** and **Acid Bass**. The kit includes drum-machine percussion, rumble kick, dub chord, rave stab, hoover, and noise sweep, with hold-repeat timings based on 130 BPM. Open **Pad sounds** in the Bluetooth panel and choose from 20 drum, percussion, and synthesizer sounds for each pad. The choices are saved in the current browser. Saved selections from earlier sets are mapped to the closest sound in the current set when that preset has been replaced. Each press starts a hit, and holding the pad repeats it. Release stops that pad’s repeats while the last hit decays naturally. The existing **Sound** and **Pause** controls also apply to the pad sounds. The browser synthesizes the sounds locally.
 
 ### Connect with the paired firmware on V1 or V2
 
