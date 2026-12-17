@@ -564,11 +564,7 @@ export default function App() {
             </button>
             <h1>Transform Image</h1>
             <p>Lately, I have been thinking a great deal about “standards.”</p>
-            <p>
-              I began to question these standards while studying design in a “school,”
-              <br />while working as a designer expected to act as a technician and keep my own voice out of the work,
-              <br />and while noticing that I no longer tried anything beyond what a client asked for.
-            </p>
+            <p>Design was my hobby, and I began to question these standards while studying it in a “school.” As a designer, I was expected to act as a technician and keep my own voice out of the work. Over time, I noticed that I had stopped trying anything beyond what a client asked for.</p>
             <p>The other day, I attended a very loud live music performance. As someone who does not like noise, I found the experience far removed from my everyday life. It gave me a synesthetic sense of how the human “body” can express itself dramatically. It sparked my interest in finding new ways to use the body and make its movements visible.</p>
             <p>These two turning points led me to create a website where I could shake up and transform these standards. I hope people can play with what feels familiar and use sound to make something new from its pieces.</p>
             <p>As users play, the image breaks apart and changes shape. The moving pieces make their performance visible as it happens.</p>
