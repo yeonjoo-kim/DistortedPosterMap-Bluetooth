@@ -1,17 +1,25 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f6ffbd" />
-    <title>압력 패드 키트 | Transform Image</title>
+    <title>Pressure Pad Kit | Transform Image</title>
     <link rel="canonical" href="https://transformimage.vercel.app/kit" />
     <link rel="icon" type="image/svg+xml" href="/design/upload.svg" />
+    <link rel="preload" href="/fonts/MetaAccanthis.ttf" as="font" type="font/ttf" crossorigin />
     <style>
+      @font-face {
+        font-family: MetaAccanthis;
+        src: url("/fonts/MetaAccanthis.ttf") format("truetype");
+        font-weight: 100 900;
+        font-display: swap;
+      }
       :root {
         color: #192013;
         background: #f6ffbd;
-        font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+        font-family: MetaAccanthis, serif;
+        font-synthesis: none;
         line-height: 1.6;
       }
       body {
@@ -69,12 +77,12 @@
   </head>
   <body>
     <main>
-      <h1>압력 패드 키트</h1>
-      <a class="action" href="https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-pressure-levels.zip">micro:bit V2 펌웨어 ZIP 받기</a>
-      <p>컴퓨터에서 ZIP 압축을 풀고, 안에 있는 HEX 파일을 <strong>MICROBIT</strong> 드라이브에 복사하세요.</p>
-      <a class="action visit" href="/">웹사이트 열기</a>
+      <h1>Pressure Pad Kit</h1>
+      <a class="action" href="https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-pressure-levels.zip">Download micro:bit V2 firmware (ZIP)</a>
+      <p>On your computer, unzip the download and copy the HEX file to the <strong>MICROBIT</strong> drive.</p>
+      <a class="action visit" href="/">Open Transform Image</a>
       <p class="address">
-        휴대폰으로 QR을 읽었다면 설치할 컴퓨터에서 아래 주소를 열어 주세요.<br />
+        If you scanned the QR code on your phone, open this address on your computer.<br />
         <a href="https://transformimage.vercel.app/kit">transformimage.vercel.app/kit</a>
       </p>
     </main>
