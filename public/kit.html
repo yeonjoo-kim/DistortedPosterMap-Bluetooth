@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6ffbd" />
+    <title>압력 패드 키트 | Distorted Poster Map</title>
+    <link rel="icon" type="image/svg+xml" href="/design/upload.svg" />
+    <style>
+      :root {
+        color: #192013;
+        background: #f6ffbd;
+        font-family: system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+        line-height: 1.6;
+      }
+      body {
+        min-height: 100svh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+      }
+      main {
+        box-sizing: border-box;
+        width: min(100% - 2rem, 35rem);
+        margin-block: 1rem;
+        padding: clamp(1.25rem, 5vw, 2.5rem);
+        border: 1px solid #73835a;
+        border-radius: 1.25rem;
+        background: #fbffe6;
+      }
+      h1 {
+        margin: 0 0 1.5rem;
+        font-size: clamp(1.65rem, 6vw, 2.4rem);
+        line-height: 1.25;
+        letter-spacing: -0.035em;
+      }
+      p { margin: 0.65rem 0 0; }
+      .action {
+        display: block;
+        padding: 0.75rem 1rem;
+        border: 1px solid #192013;
+        border-radius: 0.7rem;
+        color: #f6ffbd;
+        background: #192013;
+        font-weight: 700;
+        text-align: center;
+        text-decoration: none;
+      }
+      .action:hover { background: #30402a; }
+      .visit {
+        margin-top: 1.5rem;
+        color: #192013;
+        background: #dcffc4;
+      }
+      .visit:hover { background: #cbf6ad; }
+      a:focus-visible {
+        outline: 3px solid #375625;
+        outline-offset: 4px;
+      }
+      .address {
+        margin-top: 1.5rem;
+        font-size: 0.9rem;
+        color: #45553a;
+        overflow-wrap: anywhere;
+      }
+      .address a { color: inherit; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>압력 패드 키트</h1>
+      <a class="action" href="https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-pressure-levels.zip">micro:bit V2 펌웨어 ZIP 받기</a>
+      <p>컴퓨터에서 ZIP 압축을 풀고, 안에 있는 HEX 파일을 <strong>MICROBIT</strong> 드라이브에 복사하세요.</p>
+      <a class="action visit" href="/">웹사이트 열기</a>
+      <p class="address">
+        휴대폰으로 QR을 읽었다면 설치할 컴퓨터에서 아래 주소를 열어 주세요.<br />
+        <a href="/kit">distortedpostermap-bluetooth.vercel.app/kit</a>
+      </p>
+    </main>
+  </body>
+</html>
