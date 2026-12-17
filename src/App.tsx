@@ -356,7 +356,7 @@ export default function App() {
       style={{ '--active-font': font } as CSSProperties}
     >
       <span ref={wordmarkRef} className="wordmark">
-        Poster Distorting Map
+        Transform Image
       </span>
       <button
         ref={aboutRef}
@@ -562,17 +562,16 @@ export default function App() {
             >
               ×
             </button>
-            <h1>Poster Distorting Map</h1>
-            <ol>
-              <li>There is a distance between what a map refers to and how it is represented.</li>
-              <li>A map reveals spatial relationships.</li>
-            </ol>
-            <p>I see these two qualities of maps reflected in posters. A poster is a medium that speaks of an event or an occasion, yet it cannot stand for the event or occasion itself. A poster is also the outcome of spatial relationships: it is made through careful consideration of the distances, sizes, angles, and colors of its graphic elements. In this sense, the poster is an emblematic medium of design, one that usually reaches completion through this process.</p>
+            <h1>Transform Image</h1>
             <p>Lately, I have been thinking a great deal about “standards.”</p>
-            <p>While learning design within the setting of a “school,”<br />while making books and posters for public audiences,<br />while experiencing the designer’s role as a technician expected to conceal the self,<br />and while noticing that I no longer try anything beyond what a client asks for.</p>
-            <p>Then, recently, two things happened. One day, after attending a wedding, I met my closest colleague while still dressed formally from head to toe—a conventionally put-together version of myself. He looked at me and said, unexpectedly, “Don’t become a K-designer.” Looking back, I think I appeared to him as a “specimen,” equipped with all the things adults are supposed to have in place, and he was warning me that I might drift further and further down that path. I wondered whether his words might also describe the tendencies—or the early signs of them—in my everyday life and in the design I have been doing.</p>
-            <p>The other event was attending a very loud live music performance. As someone who does not like noise, I found the experience far removed from my everyday life. More than that, it gave me a synesthetic sense of what it means to use the human “body” to “express dramatically.” It sparked my interest in actively visualizing the body by using it in new ways.</p>
-            <p>These two turning points led me to make a website where I could shake up and mix these standards—or the things I am still wondering whether to call standards.</p>
+            <p>
+              I began to question these standards while studying design in a “school,”
+              <br />while working as a designer expected to act as a technician and keep my own voice out of the work,
+              <br />and while noticing that I no longer tried anything beyond what a client asked for.
+            </p>
+            <p>The other day, I attended a very loud live music performance. As someone who does not like noise, I found the experience far removed from my everyday life. It gave me a synesthetic sense of how the human “body” can express itself dramatically. It sparked my interest in finding new ways to use the body and make its movements visible.</p>
+            <p>These two turning points led me to create a website where I could shake up and transform these standards. I hope people can play with what feels familiar and use sound to make something new from its pieces.</p>
+            <p>As users play, the image breaks apart and changes shape. The moving pieces make their performance visible as it happens.</p>
           </div>
         </div>
       )}

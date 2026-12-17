@@ -3,6 +3,20 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/kit",
+      "has": [{ "type": "host", "value": "distortedpostermap-bluetooth\\.vercel\\.app" }],
+      "destination": "https://transformimage.vercel.app/kit",
+      "permanent": false
+    },
+    {
+      "source": "/kit/",
+      "has": [{ "type": "host", "value": "distortedpostermap-bluetooth\\.vercel\\.app" }],
+      "destination": "https://transformimage.vercel.app/kit",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/kit", "destination": "/kit.html" },
     { "source": "/kit/", "destination": "/kit.html" }

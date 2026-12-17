@@ -1,4 +1,4 @@
-# Poster Distorting Map · Bluetooth pressure pads
+# Transform Image · Bluetooth pressure pads
 
 An installation instrument that uses four micro:bit Bluetooth pressure pads to move, bend, and gradually fracture a poster. Uploaded files and synthesized audio stay on the viewer’s device.
 
@@ -36,7 +36,7 @@ Use one micro:bit and four analog force-sensitive resistors (FSRs). For each pad
 
 ### Connect a micro:bit V2 directly in Chrome
 
-The [kit page](https://distortedpostermap-bluetooth.vercel.app/kit) links to both the firmware ZIP and the poster site. Use the [QR image](public/kit-qr.png) in printed instructions.
+The [kit page](https://transformimage.vercel.app/kit) links to both the firmware ZIP and the poster site. Use the [QR image](public/kit-qr.png) in printed instructions. The QR address redirects to the current kit page.
 
 1. Download the [V2 direct-connect firmware ZIP](https://raw.githubusercontent.com/yeonjoo-kim/DistortedPosterMap-Bluetooth/main/firmware/microbit-v2-pressure-levels.zip) and extract it on your computer. Copy `pressure-pads-v2-pressure-levels.hex` to the `MICROBIT` USB drive. Wait until the rear USB activity light stops flashing. Leave the board powered and let it start normally. The front LED matrix stays off to free P3.
 2. In Chrome, open the poster site and upload and crop a poster. Confirm **Use crop**, choose **BBC micro:bit** in Chrome’s picker, and click **Connect**. On Mac, if Chrome has been denied Bluetooth access, allow it in **Apple menu → System Settings → Privacy & Security → Bluetooth**, restart Chrome, and try again.
