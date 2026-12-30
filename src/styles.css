@@ -928,6 +928,11 @@ button {
   padding: 0 12px 10px;
 }
 .pressure-pads .pad-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
   text-align: center;
   padding: 5px;
   font: inherit;
@@ -937,7 +942,7 @@ button {
 }
 .pressure-pads button { touch-action: none; user-select: none; }
 .pad-key { display: inline-flex; align-items: center; gap: 4px; }
-.pressure-pads small { display: block; font-size: 0.8em; }
+.pressure-pads small { display: block; max-width: 100%; font-size: 0.8em; }
 .pressure-pads [data-pressed='true'] {
   background: #f6ffbd;
   color: #192013;

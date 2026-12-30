@@ -24,7 +24,7 @@ const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map(
   <optgroup key={family} label={family}>
     {Object.entries(PAD_INSTRUMENTS)
       .filter(([, preset]) => preset.family === family)
-      .map(([id, preset]) => <option key={id} value={id}>{preset.name}{'sustain' in preset ? ' (sustain)' : ''}</option>)}
+      .map(([id, preset]) => <option key={id} value={id}>{preset.name}</option>)}
   </optgroup>
 ));
 
@@ -578,7 +578,7 @@ export default function App() {
                   ) : (
                     <span key={pad} className="pad-tile" role="img" data-pressed={pressed}
                       aria-label={`Pad ${pad + 1} ${name} ${pressed ? 'pressed' : 'released'}`}>
-                      {pad + 1}<small>{name}</small>
+                      <span className="pad-key">{pad + 1}</span><small>{name}</small>
                     </span>
                   );
                 })}

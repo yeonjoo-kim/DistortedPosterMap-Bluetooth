@@ -68,20 +68,15 @@ export function PressureReadings({ states, levels, pad4Pin, virtual = false }: {
     <details className="pressure-diagnostics" open>
       <summary>{virtual ? 'Pad activity' : 'Sensor readings'}</summary>
       {latest ? (
-        <>
-          <p className="pressure-plot-caption">
-            {analog ? 'Pressure readings (0–1023)' : 'Pad states (0 = released, 1 = pressed)'} · Last 5 seconds
-          </p>
-          <ol>
-            {latest.values.map((value, pad) => (
-              <li key={pad}>
-                <span>Pad {pad + 1}{virtual ? '' : ` (${pins[pad]})`}</span>
-                <PadTrace samples={samples} pad={pad} max={analog ? 1023 : 1} />
-                <output>{value}</output>
-              </li>
-            ))}
-          </ol>
-        </>
+        <ol>
+          {latest.values.map((value, pad) => (
+            <li key={pad}>
+              <span>Pad {pad + 1}{virtual ? '' : ` (${pins[pad]})`}</span>
+              <PadTrace samples={samples} pad={pad} max={analog ? 1023 : 1} />
+              <output>{value}</output>
+            </li>
+          ))}
+        </ol>
       ) : !virtual && <p className="pressure-plot-caption">Waiting for pad signals…</p>}
     </details>
   );

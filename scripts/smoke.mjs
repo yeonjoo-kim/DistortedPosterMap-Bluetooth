@@ -170,20 +170,27 @@ try {
   assert.equal(await soundPanel.getByRole('button', { name: modeName }).count(), 0);
   assert((await soundPanel.locator('.pad-tile').allTextContents()).every((label) => !/\(P\d\)/.test(label)));
   const readings = soundPanel.locator('.pressure-diagnostics');
-  await readings.getByText('Pad states (0 = released, 1 = pressed)', { exact: false }).waitFor();
+  await readings.locator('output').first().waitFor();
+  assert.deepEqual(await readings.locator('output').allTextContents(), ['0', '0', '0', '0']);
   await pressure.evaluate(() => window.sendPadFrame('0000\nR3:9,17,29,47\n'));
-  await readings.getByText('Pressure readings (0–1023)', { exact: false }).waitFor();
+  await readings.locator('output').filter({ hasText: /^47$/ }).waitFor();
   assert.deepEqual(await readings.locator('output').allTextContents(), ['9', '17', '29', '47']);
+  assert.equal(await readings.getByText(/Last 5 seconds/).count(), 0);
   await readings.getByText('Pad 4 (P3)', { exact: true }).waitFor();
   assert.deepEqual(await readings.locator('canvas').evaluateAll((nodes) => nodes.map((node) =>
     node.getContext('2d').getImageData(0, 0, node.width, node.height).data.some((value) => value === 255))),
   [true, true, true, true]);
+  // A connected board keeps sending idle readings while the panel is being moved.
+  await pressure.evaluate(() => {
+    window.panelTestTimer = setInterval(() => window.sendPadFrame('0000\nR3:9,17,29,47\n'), 100);
+  });
   await readings.getByText('Sensor readings', { exact: true }).click();
   record('The pressure graphs show four distinct analog readings and fall back to 0/1 for state-only input');
 
   await pressure.getByText('Pad sounds', { exact: true }).click();
   const picks = pressure.locator('.pad-sounds select');
   await picks.last().waitFor();
+  assert.equal(await picks.first().locator('option[value="darkPad"]').textContent(), 'Dark Pad');
   const grip = await soundPanel.locator('[data-drag-handle]').boundingBox();
   const panelBefore = await soundPanel.boundingBox();
   await pressure.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
@@ -236,7 +243,10 @@ try {
   if (measurePace) await measureOpening(pressure);
   const fixtures = '.wordmark, .about-button, .tape, .mapping-panel, .input-preview';
   const before = await pressure.locator(fixtures).evaluateAll((nodes) => nodes.map((node) => node.style.transform));
-  await pressure.evaluate(() => window.sendPadFrame('R3:1023,0,0,0\n1000\n'));
+  await pressure.evaluate(() => {
+    clearInterval(window.panelTestTimer);
+    window.sendPadFrame('R3:1023,0,0,0\n1000\n');
+  });
   await padState('1000');
   await pressure.locator('.studio.is-distorting').waitFor();
   await pressure.waitForTimeout(250);
@@ -490,7 +500,14 @@ try {
   const padActivity = previewPanel.locator('.pressure-diagnostics');
   await padActivity.getByText('Pad activity', { exact: true }).waitFor();
   assert.equal(await padActivity.locator('canvas').count(), 4);
+  assert.equal(await padActivity.getByText(/Last 5 seconds/).count(), 0);
   assert.deepEqual(await padActivity.locator('output').allTextContents(), ['0', '0', '0', '0']);
+  for (const selector of ['.pad-key', 'small']) {
+    const tops = await onscreen.locator(selector).evaluateAll((labels) =>
+      labels.map((label) => label.getBoundingClientRect().top),
+    );
+    assert(Math.max(...tops) - Math.min(...tops) < 1, JSON.stringify(tops));
+  }
   assert.deepEqual(await onscreen.getByRole('button').evaluateAll((buttons) =>
     buttons.map((button) => [button.getAttribute('aria-keyshortcuts'), Boolean(button.querySelector('svg'))])),
   [['ArrowUp', true], ['ArrowRight', true], ['ArrowDown', true], ['ArrowLeft', true]]);
