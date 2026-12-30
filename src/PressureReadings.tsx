@@ -51,21 +51,22 @@ function PadTrace({ samples, pad, max }: {
   return <canvas ref={ref} width={280} height={36} aria-hidden="true" />;
 }
 
-export function PressureReadings({ states, levels, pad4Pin }: {
+export function PressureReadings({ states, levels, pad4Pin, virtual = false }: {
   states: PressureReading[];
   levels: PressureReading[];
   pad4Pin: PressurePad4Pin;
+  virtual?: boolean;
 }) {
   const pins = ['P0', 'P1', 'P2', pad4Pin];
   const latestLevel = levels.at(-1);
   const latestState = states.at(-1);
-  const analog = latestLevel && (!latestState || latestState.at - latestLevel.at <= PRESSURE_PLOT_WINDOW);
+  const analog = !virtual && latestLevel && (!latestState || latestState.at - latestLevel.at <= PRESSURE_PLOT_WINDOW);
   const samples = analog ? levels : states;
   const latest = samples.at(-1);
 
   return (
     <details className="pressure-diagnostics" open>
-      <summary>Sensor readings</summary>
+      <summary>{virtual ? 'Pad activity' : 'Sensor readings'}</summary>
       {latest ? (
         <>
           <p className="pressure-plot-caption">
@@ -74,14 +75,14 @@ export function PressureReadings({ states, levels, pad4Pin }: {
           <ol>
             {latest.values.map((value, pad) => (
               <li key={pad}>
-                <span>Pad {pad + 1} ({pins[pad]})</span>
+                <span>Pad {pad + 1}{virtual ? '' : ` (${pins[pad]})`}</span>
                 <PadTrace samples={samples} pad={pad} max={analog ? 1023 : 1} />
                 <output>{value}</output>
               </li>
             ))}
           </ol>
         </>
-      ) : <p className="pressure-plot-caption">Waiting for pad signals…</p>}
+      ) : !virtual && <p className="pressure-plot-caption">Waiting for pad signals…</p>}
     </details>
   );
 }

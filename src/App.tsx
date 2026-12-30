@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Grip,
   Pause,
   Play,
@@ -26,6 +30,12 @@ const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map(
 
 type MovablePanel = 'adjust-box' | 'pressure-panel';
 const ROTATION_STEP = Math.PI / 9;
+const VIRTUAL_PAD_KEYS = [
+  { key: 'ArrowUp', Icon: ArrowUp },
+  { key: 'ArrowRight', Icon: ArrowRight },
+  { key: 'ArrowDown', Icon: ArrowDown },
+  { key: 'ArrowLeft', Icon: ArrowLeft },
+];
 
 function VirtualPad({ pad, name, pressed, press, release }: {
   pad: number;
@@ -34,11 +44,13 @@ function VirtualPad({ pad, name, pressed, press, release }: {
   press: (pad: number, source: number | string) => void;
   release: (pad: number, source: number | string, cancelled?: boolean) => void;
 }) {
+  const { key, Icon } = VIRTUAL_PAD_KEYS[pad];
   return (
     <button
       type="button"
       className="pad-tile"
       aria-label={`Pad ${pad + 1} ${name}`}
+      aria-keyshortcuts={key}
       aria-pressed={pressed}
       data-pressed={pressed}
       onPointerDown={(event) => {
@@ -69,7 +81,8 @@ function VirtualPad({ pad, name, pressed, press, release }: {
         release(pad, 'click');
       }}
     >
-      {pad + 1}<small>{name}</small>
+      <span className="pad-key">{pad + 1}<Icon size={12} aria-hidden="true" /></span>
+      <small>{name}</small>
     </button>
   );
 }
@@ -107,8 +120,37 @@ export default function App() {
   settingsRef.current = settings;
   const input = usePressureInstrument(settingsRef, setNotice);
   const connected = input.status.state === 'connected';
-  const { driveSound, pressureMask, pressureLevels } = input;
+  const { driveSound, pressureMask, pressureLevels, pressVirtualPad, releaseVirtualPad } = input;
+  const arrowPadsEnabled = input.noPadsMode && Boolean(asset) && !about && !pendingPoster;
   const font = isPerforming ? 'MetaAccanthisAlternate' : 'MetaAccanthis';
+
+  useEffect(() => {
+    if (!arrowPadsEnabled) return;
+    const held = new Map<string, number>();
+    const keyDown = (event: KeyboardEvent) => {
+      const pad = VIRTUAL_PAD_KEYS.findIndex(({ key }) => key === event.key);
+      if (pad < 0 || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      held.set(event.key, pad);
+      pressVirtualPad(pad, event.key);
+    };
+    const keyUp = (event: KeyboardEvent) => {
+      const pad = held.get(event.key);
+      if (pad === undefined) return;
+      event.preventDefault();
+      held.delete(event.key);
+      releaseVirtualPad(pad, event.key);
+    };
+    window.addEventListener('keydown', keyDown, true);
+    window.addEventListener('keyup', keyUp, true);
+    return () => {
+      window.removeEventListener('keydown', keyDown, true);
+      window.removeEventListener('keyup', keyUp, true);
+      for (const [key, pad] of held) releaseVirtualPad(pad, key, true);
+    };
+  }, [arrowPadsEnabled, pressVirtualPad, releaseVirtualPad]);
 
   useEffect(() => {
     if (!asset || !canvasRef.current || !chipLayerRef.current) return;
@@ -383,7 +425,7 @@ export default function App() {
     if (!hoveredPanels.current.has(value.panel)) engineRef.current?.endFixtureDrag(value.panel);
   }
   function movePanelWithKeys(event: ReactKeyboardEvent<HTMLElement>, panel: MovablePanel) {
-    if (event.target !== event.currentTarget) return;
+    if (event.defaultPrevented || event.target !== event.currentTarget) return;
     if (panel === 'pressure-panel' && (event.key === '[' || event.key === ']')) {
       event.preventDefault();
       engineRef.current?.rotateFixture(panel, event.key === '[' ? -ROTATION_STEP : ROTATION_STEP);
@@ -519,9 +561,9 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <span className="pressure-status" role="status">Waiting for pad signals…</span>
-                    <button type="button" aria-pressed={input.noPadsMode} onClick={input.toggleNoPadsMode}>
-                      No Pads Mode
+                    {!input.noPadsMode && <span className="pressure-status" role="status">Waiting for pad signals…</span>}
+                    <button type="button" onClick={input.toggleNoPadsMode}>
+                      {input.noPadsMode ? 'Connect Pads' : 'No Pads Mode'}
                     </button>
                   </>
                 )}
@@ -556,7 +598,10 @@ export default function App() {
                   ))}
                 </div>
               </details>
-              {connected && <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />}
+              {(connected || input.noPadsMode) && (
+                <PressureReadings states={input.padStates} levels={input.padLevels}
+                  pad4Pin={input.pad4Pin} virtual={input.noPadsMode} />
+              )}
             </div>
             {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((corner) => (
               <span key={corner} data-rotate-corner={corner} aria-hidden="true" />

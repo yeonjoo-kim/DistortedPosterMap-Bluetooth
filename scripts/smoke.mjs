@@ -94,6 +94,17 @@ async function fakePressurePads(page) {
 }
 
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click({ force: true });
+const measureOpening = (page) => page.evaluate(async () => {
+  const { PosterPhysics } = await import('/src/lib/physics.ts');
+  const update = PosterPhysics.prototype.update;
+  const trace = window.openingTrace = [];
+  PosterPhysics.prototype.update = function (delta, mask, levels) {
+    if (mask !== 1 || trace.length >= 32) return update.call(this, delta, mask, levels);
+    update.call(this, 1000 / 60, mask, levels);
+    trace.push({ level: levels?.[0], cuts: this.completedTrails.length });
+  };
+});
+
 async function upload(page, buffer) {
   await page.getByLabel('Poster file', { exact: true }).setInputFiles({
     name: 'poster.png', mimeType: 'image/png', buffer,
@@ -221,6 +232,8 @@ try {
   record('The pad sound panel can be dragged and rotated, and its choices remain usable');
 
   await pressure.mouse.move(400, 120);
+  const measurePace = !production && base === local;
+  if (measurePace) await measureOpening(pressure);
   const fixtures = '.wordmark, .about-button, .tape, .mapping-panel, .input-preview';
   const before = await pressure.locator(fixtures).evaluateAll((nodes) => nodes.map((node) => node.style.transform));
   await pressure.evaluate(() => window.sendPadFrame('R3:1023,0,0,0\n1000\n'));
@@ -239,6 +252,7 @@ try {
   await pressure.locator('[data-fixture-chip="wordmark"]').waitFor({ state: 'attached' });
   assert.equal(await pressure.locator('[data-fixture-chip]').count(), 2);
   assert.equal(await pressure.locator('span.wordmark').getAttribute('data-chipped'), 'whole');
+  const physicalPace = measurePace ? await pressure.evaluate(() => window.openingTrace) : null;
   await pressure.evaluate(() => clearInterval(window.drumTestTimer));
   await pressure.evaluate(() => window.sendPadFrame('0100\n'));
   await padState('0100');
@@ -251,8 +265,9 @@ try {
   await waiting.waitFor();
   await padState('0000');
   await click(pressure, modeName);
-  assert.equal(await soundPanel.getByRole('button', { name: modeName }).getAttribute('aria-pressed'), 'true');
-  await click(pressure, modeName);
+  await soundPanel.getByRole('button', { name: 'Connect Pads' }).waitFor();
+  assert.equal(await waiting.count(), 0);
+  await click(pressure, 'Connect Pads');
   await pressure.waitForFunction(() => window.padsAreConnected());
   await pressure.evaluate(() => window.sendPadFrame('0000\n'));
   await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
@@ -468,11 +483,54 @@ try {
   assert.equal(await previewPanel.getByText(/Bluetooth setup|Reconnect/).count(), 0);
   const noPads = previewPanel.getByRole('button', { name: modeName });
   await noPads.click();
-  assert.equal(await noPads.getAttribute('aria-pressed'), 'true');
+  const connectPads = previewPanel.getByRole('button', { name: 'Connect Pads' });
+  await connectPads.waitFor();
+  assert.equal(await previewPanel.getByText('Waiting for pad signals…', { exact: true }).count(), 0);
   const onscreen = previewPanel.getByRole('group', { name: 'On-screen pressure pads' });
+  const padActivity = previewPanel.locator('.pressure-diagnostics');
+  await padActivity.getByText('Pad activity', { exact: true }).waitFor();
+  assert.equal(await padActivity.locator('canvas').count(), 4);
+  assert.deepEqual(await padActivity.locator('output').allTextContents(), ['0', '0', '0', '0']);
+  assert.deepEqual(await onscreen.getByRole('button').evaluateAll((buttons) =>
+    buttons.map((button) => [button.getAttribute('aria-keyshortcuts'), Boolean(button.querySelector('svg'))])),
+  [['ArrowUp', true], ['ArrowRight', true], ['ArrowDown', true], ['ArrowLeft', true]]);
+
+  if (measurePace) await measureOpening(preview);
+  await preview.keyboard.down('ArrowUp');
+  await onscreen.getByRole('button', { name: 'Pad 1 Techno Kick', pressed: true }).waitFor();
+  assert.deepEqual(await padActivity.locator('output').allTextContents(), ['1', '0', '0', '0']);
+  await preview.locator('.studio.is-distorting').waitFor();
+  await preview.waitForFunction(() => {
+    const canvas = document.querySelector('.pressure-diagnostics canvas');
+    const ctx = canvas?.getContext('2d');
+    return ctx && [4, canvas.height - 4].every((y) =>
+      ctx.getImageData(0, y, canvas.width, 1).data.some((alpha, index) => index % 4 === 3 && alpha > 200),
+    );
+  });
+  if (measurePace) {
+    await preview.waitForFunction(() => window.openingTrace.length === 32);
+    const virtualPace = await preview.evaluate(() => window.openingTrace);
+    assert.equal(physicalPace.length, 32);
+    assert.equal(virtualPace.at(-1).cuts, 5);
+    assert.deepEqual(virtualPace, physicalPace);
+    record('ArrowUp matches an analog pressure of 1023 and produces the same first five fractures frame by frame');
+  }
+  await preview.keyboard.down('ArrowRight');
+  await onscreen.getByRole('button', { name: 'Pad 2 Dust Shaker', pressed: true }).waitFor();
+  assert.deepEqual(await padActivity.locator('output').allTextContents(), ['1', '1', '0', '0']);
+  await preview.keyboard.up('ArrowUp');
+  await onscreen.getByRole('button', { name: 'Pad 1 Techno Kick', pressed: false }).waitFor();
+  assert.deepEqual(await padActivity.locator('output').allTextContents(), ['0', '1', '0', '0']);
+  await preview.keyboard.up('ArrowRight');
+  await onscreen.getByRole('button', { name: 'Pad 2 Dust Shaker', pressed: false }).waitFor();
+  for (const [key, name] of [['ArrowDown', 'Pad 3 Closed Hi-hat'], ['ArrowLeft', 'Pad 4 Kick Bass']]) {
+    await preview.keyboard.down(key);
+    await onscreen.getByRole('button', { name, pressed: true }).waitFor();
+    await preview.keyboard.up(key);
+    await onscreen.getByRole('button', { name, pressed: false }).waitFor();
+  }
   const firstPad = onscreen.getByRole('button', { name: 'Pad 1 Techno Kick' });
   await firstPad.click();
-  await preview.locator('.studio.is-distorting').waitFor();
   await onscreen.getByRole('button', { name: 'Pad 1 Techno Kick', pressed: false }).waitFor();
   const fourthPad = onscreen.getByRole('button', { name: 'Pad 4 Kick Bass' });
   await fourthPad.focus();
@@ -480,10 +538,10 @@ try {
   await onscreen.getByRole('button', { name: 'Pad 4 Kick Bass', pressed: true }).waitFor();
   await preview.keyboard.up('Space');
   await onscreen.getByRole('button', { name: 'Pad 4 Kick Bass', pressed: false }).waitFor();
-  await noPads.click();
+  await connectPads.click();
   assert.equal(await onscreen.count(), 0);
   await preview.close();
-  record('No Pads Mode deforms a poster via the on-screen buttons in a browser without Bluetooth');
+  record('No Pads Mode supports clicking, four arrow keys, independent releases, and live pad activity without Bluetooth');
 
   assert.deepEqual(errors, []);
   console.log(`Browser checks passed (${production ? 'production' : 'development'}).`);

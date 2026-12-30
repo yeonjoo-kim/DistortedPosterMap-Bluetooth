@@ -20,7 +20,7 @@ Browser tests use Chromium. Set `CHROMIUM_PATH` if it is installed somewhere oth
 ## Use
 
 1. Upload a PDF, JPG, or PNG up to 50 MB. PDFs use their first page. Confirm the desired crop with **Use crop**. Chrome opens its Bluetooth device picker from that same click when a board is needed. Choose **BBC micro:bit**.
-2. Play any combination of the four pads. If the panel shows **Waiting for pad signals…**, choose **No Pads Mode** to play with the four on-screen buttons. Select **No Pads Mode** again to return to Bluetooth. Repeated or sustained playing progressively releases the color regions and chips away at the larger pieces and the background. Firmer pressure increases motion when the board sends analog pressure readings. On-screen buttons and boards that send only press and release states use a fixed force.
+2. Play any combination of the four pads. If the panel shows **Waiting for pad signals…**, choose **No Pads Mode** to play with the four on-screen buttons or the **↑ → ↓ ←** keys for pads 1–4. **Pad activity** graphs the four inputs. Select **Connect Pads** to return to Bluetooth. Repeated or sustained playing progressively releases the color regions and chips away at the larger pieces and the background. Firmer pressure increases motion when the board sends analog readings. On-screen and keyboard pads use the same force as a physical pad at maximum pressure.
 3. Use the poster panel to pause, mute, or choose a new poster. The title, information button, panels and tapes respond to the pads. The poster panel can still be dragged temporarily. Use **Pad sounds** to choose a sound for each pad.
 
 ## micro:bit Bluetooth pressure pads

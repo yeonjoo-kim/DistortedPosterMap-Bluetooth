@@ -9,6 +9,7 @@ import type { PressurePad4Pin, PressureReading } from './lib/pressurePads';
 import type { Settings } from './lib/types';
 
 const MIN_VIRTUAL_PRESS_MS = 90;
+const VIRTUAL_PAD_PRESSURE = 1023;
 
 type VirtualPadPress = {
   sources: Set<number | string>;
@@ -76,6 +77,20 @@ export function usePressureInstrument(
     playPads(mask);
   }, [playPads]);
 
+  const recordPadStates = useCallback((mask: number) => {
+    const at = performance.now();
+    const values = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => (mask >> pad) & 1);
+    setPadStates((previous) => recordPressure(previous, { at, values }));
+  }, []);
+
+  const receiveVirtualPads = useCallback((mask: number) => {
+    pressureLevels.current = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) =>
+      mask & (1 << pad) ? VIRTUAL_PAD_PRESSURE : 0,
+    );
+    receivePads(mask);
+    recordPadStates(mask);
+  }, [receivePads, recordPadStates]);
+
   const clearVirtualPresses = useCallback(() => {
     for (const { timer } of virtualPresses.current.values()) clearTimeout(timer);
     virtualPresses.current.clear();
@@ -91,26 +106,26 @@ export function usePressureInstrument(
       return;
     }
     virtualPresses.current.set(pad, { sources: new Set([source]), startedAt: performance.now() });
-    receivePads(pressureMask.current | (1 << pad));
-  }, [receivePads]);
+    receiveVirtualPads(pressureMask.current | (1 << pad));
+  }, [receiveVirtualPads]);
 
   const releaseVirtualPad = useCallback((pad: number, source: number | string, cancelled = false) => {
     const active = virtualPresses.current.get(pad);
     if (!active?.sources.delete(source) || active.sources.size) return;
     const release = () => {
       virtualPresses.current.delete(pad);
-      receivePads(pressureMask.current & ~(1 << pad));
+      receiveVirtualPads(pressureMask.current & ~(1 << pad));
     };
     const remaining = MIN_VIRTUAL_PRESS_MS - (performance.now() - active.startedAt);
     if (cancelled || remaining <= 0) release();
     else active.timer = setTimeout(release, remaining);
-  }, [receivePads]);
+  }, [receiveVirtualPads]);
 
   const releaseAllVirtualPads = useCallback(() => {
     if (!virtualPresses.current.size) return;
     clearVirtualPresses();
-    receivePads(0);
-  }, [clearVirtualPresses, receivePads]);
+    receiveVirtualPads(0);
+  }, [clearVirtualPresses, receiveVirtualPads]);
 
   const clearReadings = useCallback(() => {
     clearVirtualPresses();
@@ -138,9 +153,7 @@ export function usePressureInstrument(
     void startPressurePads((mask) => {
       if (control.signal.aborted) return;
       receivePads(mask);
-      const values = Array.from({ length: PRESSURE_PAD_COUNT }, (_, pad) => (mask >> pad) & 1);
-      const at = performance.now();
-      setPadStates((previous) => recordPressure(previous, { at, values }));
+      recordPadStates(mask);
     }, (value) => {
       if (control.signal.aborted) return;
       setStatus(value);
@@ -152,7 +165,7 @@ export function usePressureInstrument(
       setPadLevels((previous) => values ? recordPressure(previous, { at, values }) : []);
       if (pin) setPad4Pin(pin);
     });
-  }, [clearReadings, receivePads, unlockSound]);
+  }, [clearReadings, receivePads, recordPadStates, unlockSound]);
 
   const toggleNoPadsMode = () => {
     if (noPadsMode) {
@@ -160,6 +173,7 @@ export function usePressureInstrument(
       startInput();
     } else {
       stopInput();
+      receiveVirtualPads(0);
       setNoPadsMode(true);
       if (soundRef.current !== 'muted' && soundRef.current !== 'running') void unlockSound();
     }
@@ -182,6 +196,12 @@ export function usePressureInstrument(
   }, [unlockSound]);
 
   const driveSound = useCallback(() => playPads(pressureMask.current), [playPads]);
+
+  useEffect(() => {
+    if (!noPadsMode) return;
+    const timer = setInterval(() => recordPadStates(pressureMask.current), 100);
+    return () => clearInterval(timer);
+  }, [noPadsMode, recordPadStates]);
 
   useEffect(() => {
     const visibility = () => {
