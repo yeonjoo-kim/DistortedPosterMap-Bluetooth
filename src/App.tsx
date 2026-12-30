@@ -27,6 +27,53 @@ const padSoundOptions = (['Drums and percussion', 'Synthesizers'] as const).map(
 type MovablePanel = 'adjust-box' | 'pressure-panel';
 const ROTATION_STEP = Math.PI / 9;
 
+function VirtualPad({ pad, name, pressed, press, release }: {
+  pad: number;
+  name: string;
+  pressed: boolean;
+  press: (pad: number, source: number | string) => void;
+  release: (pad: number, source: number | string, cancelled?: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="pad-tile"
+      aria-label={`Pad ${pad + 1} ${name}`}
+      aria-pressed={pressed}
+      data-pressed={pressed}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        press(pad, event.pointerId);
+      }}
+      onPointerUp={(event) => release(pad, event.pointerId)}
+      onPointerCancel={(event) => release(pad, event.pointerId, true)}
+      onLostPointerCapture={(event) => release(pad, event.pointerId, true)}
+      onKeyDown={(event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!event.repeat) press(pad, event.key);
+      }}
+      onKeyUp={(event) => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        release(pad, event.key);
+      }}
+      onBlur={() => {
+        release(pad, ' ', true);
+        release(pad, 'Enter', true);
+      }}
+      onClick={(event) => {
+        if (event.detail !== 0) return;
+        press(pad, 'click');
+        release(pad, 'click');
+      }}
+    >
+      {pad + 1}<small>{name}</small>
+    </button>
+  );
+}
+
 export default function App() {
   const [asset, setAsset] = useState<PosterAsset | null>(null);
   const [loading, setLoading] = useState(false),
@@ -59,6 +106,7 @@ export default function App() {
   } | null>(null);
   settingsRef.current = settings;
   const input = usePressureInstrument(settingsRef, setNotice);
+  const connected = input.status.state === 'connected';
   const { driveSound, pressureMask, pressureLevels } = input;
   const font = isPerforming ? 'MetaAccanthisAlternate' : 'MetaAccanthis';
 
@@ -242,7 +290,8 @@ export default function App() {
   }
   function useCrop(source: HTMLCanvasElement) {
     if (!pendingPoster) return;
-    if (input.status.state !== 'connected' && input.status.state !== 'requesting') input.startInput();
+    if (input.noPadsMode) input.releaseAllVirtualPads();
+    else if (!connected && input.status.state !== 'requesting') input.startInput();
     const next = extractElements(source, 'normal');
     next.pageCount = pendingPoster.asset.pageCount;
     setIsPerforming(false);
@@ -408,7 +457,7 @@ export default function App() {
           aria-busy={loading}
         >
           {!asset && <button
-            className={`upload-button ${asset ? 'replace-upload' : ''}`}
+            className="upload-button"
             aria-label="Upload poster"
             title="Upload PDF, JPG or PNG"
             disabled={loading}
@@ -418,7 +467,7 @@ export default function App() {
           </button>}
           {loading && (
             <span className="loading-indicator" role="status">
-              Opening poster…
+              Opening Image…
             </span>
           )}
           {['coral', 'blue', 'pink', 'green'].map((color, i) => (
@@ -460,34 +509,34 @@ export default function App() {
             </div>
             <div className="pressure-input">
               <div className="input-heading">
-                <div>
-                  <strong>Pressure Pads</strong>
-                  <span className="pressure-status" role="status">{input.status.message}</span>
-                  {input.status.state !== 'connected' && (
-                    <a
-                      className="pressure-setup-link"
-                      href="https://github.com/yeonjoo-kim/DistortedPosterMap-Bluetooth#connect-a-microbit-v2-directly-in-chrome"
-                      target="_blank"
-                      rel="noreferrer"
-                    >Bluetooth setup</a>
-                  )}
-                </div>
-                {input.status.state === 'connected' ? (
-                  <button onClick={input.stopInput}>Disconnect</button>
-                ) : input.status.state === 'requesting' ? (
-                  <button onClick={input.stopInput}>Cancel</button>
+                {connected ? (
+                  <>
+                    <div>
+                      <strong>Pressure Pads</strong>
+                      <span className="pressure-status" role="status">{input.status.message}</span>
+                    </div>
+                    <button type="button" onClick={input.stopInput}>Disconnect</button>
+                  </>
                 ) : (
-                  <button onClick={input.startInput}>Reconnect</button>
+                  <>
+                    <span className="pressure-status" role="status">Waiting for pad signals…</span>
+                    <button type="button" aria-pressed={input.noPadsMode} onClick={input.toggleNoPadsMode}>
+                      No Pads Mode
+                    </button>
+                  </>
                 )}
               </div>
-              <div className="pressure-pads" role="group" aria-label="Pressure pad states">
+              <div className="pressure-pads" role="group" aria-label={input.noPadsMode ? 'On-screen pressure pads' : 'Pressure pad states'}>
                 {input.padInstruments.map((instrument, pad) => {
                   const { name } = PAD_INSTRUMENTS[instrument];
                   const pressed = Boolean(input.pads & (1 << pad));
-                  return (
-                    <span key={pad} role="img" data-pressed={pressed}
+                  return input.noPadsMode ? (
+                    <VirtualPad key={pad} pad={pad} name={name} pressed={pressed}
+                      press={input.pressVirtualPad} release={input.releaseVirtualPad} />
+                  ) : (
+                    <span key={pad} className="pad-tile" role="img" data-pressed={pressed}
                       aria-label={`Pad ${pad + 1} ${name} ${pressed ? 'pressed' : 'released'}`}>
-                      {pad + 1} ({pad === 3 ? input.pad4Pin : `P${pad}`})<small>{name}</small>
+                      {pad + 1}<small>{name}</small>
                     </span>
                   );
                 })}
@@ -507,7 +556,7 @@ export default function App() {
                   ))}
                 </div>
               </details>
-              <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />
+              {connected && <PressureReadings states={input.padStates} levels={input.padLevels} pad4Pin={input.pad4Pin} />}
             </div>
             {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map((corner) => (
               <span key={corner} data-rotate-corner={corner} aria-hidden="true" />

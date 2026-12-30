@@ -8,6 +8,14 @@ import { PRESSURE_PAD_COUNT, PRESSURE_PLOT_WINDOW, startPressurePads } from './l
 import type { PressurePad4Pin, PressureReading } from './lib/pressurePads';
 import type { Settings } from './lib/types';
 
+const MIN_VIRTUAL_PRESS_MS = 90;
+
+type VirtualPadPress = {
+  sources: Set<number | string>;
+  startedAt: number;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
 function recordPressure(previous: PressureReading[], reading: PressureReading) {
   const recent = previous.filter(({ at }) => reading.at - at <= PRESSURE_PLOT_WINDOW);
   return [...recent.slice(-299), reading];
@@ -26,6 +34,8 @@ export function usePressureInstrument(
   const pressureMask = useRef(0);
   const pressureLevels = useRef<number[] | null>(null);
   const [pads, setPads] = useState(0);
+  const [noPadsMode, setNoPadsMode] = useState(false);
+  const virtualPresses = useRef(new Map<number, VirtualPadPress>());
   const [padStates, setPadStates] = useState<PressureReading[]>([]);
   const [padLevels, setPadLevels] = useState<PressureReading[]>([]);
   const [pad4Pin, setPad4Pin] = useState<PressurePad4Pin>('P3');
@@ -66,13 +76,50 @@ export function usePressureInstrument(
     playPads(mask);
   }, [playPads]);
 
+  const clearVirtualPresses = useCallback(() => {
+    for (const { timer } of virtualPresses.current.values()) clearTimeout(timer);
+    virtualPresses.current.clear();
+  }, []);
+
+  const pressVirtualPad = useCallback((pad: number, source: number | string) => {
+    const active = virtualPresses.current.get(pad);
+    if (active) {
+      clearTimeout(active.timer);
+      active.timer = undefined;
+      if (!active.sources.size) active.startedAt = performance.now();
+      active.sources.add(source);
+      return;
+    }
+    virtualPresses.current.set(pad, { sources: new Set([source]), startedAt: performance.now() });
+    receivePads(pressureMask.current | (1 << pad));
+  }, [receivePads]);
+
+  const releaseVirtualPad = useCallback((pad: number, source: number | string, cancelled = false) => {
+    const active = virtualPresses.current.get(pad);
+    if (!active?.sources.delete(source) || active.sources.size) return;
+    const release = () => {
+      virtualPresses.current.delete(pad);
+      receivePads(pressureMask.current & ~(1 << pad));
+    };
+    const remaining = MIN_VIRTUAL_PRESS_MS - (performance.now() - active.startedAt);
+    if (cancelled || remaining <= 0) release();
+    else active.timer = setTimeout(release, remaining);
+  }, [receivePads]);
+
+  const releaseAllVirtualPads = useCallback(() => {
+    if (!virtualPresses.current.size) return;
+    clearVirtualPresses();
+    receivePads(0);
+  }, [clearVirtualPresses, receivePads]);
+
   const clearReadings = useCallback(() => {
+    clearVirtualPresses();
     receivePads(0);
     pressureLevels.current = null;
     setPadStates([]);
     setPadLevels([]);
     audio.current.silence();
-  }, [receivePads]);
+  }, [clearVirtualPresses, receivePads]);
 
   const stopInput = useCallback(() => {
     controller.current?.abort();
@@ -107,6 +154,17 @@ export function usePressureInstrument(
     });
   }, [clearReadings, receivePads, unlockSound]);
 
+  const toggleNoPadsMode = () => {
+    if (noPadsMode) {
+      setNoPadsMode(false);
+      startInput();
+    } else {
+      stopInput();
+      setNoPadsMode(true);
+      if (soundRef.current !== 'muted' && soundRef.current !== 'running') void unlockSound();
+    }
+  };
+
   const selectPadInstrument = useCallback((pad: number, instrument: PadInstrumentId) => {
     const next = instrumentChoices.current.map((current, index) => index === pad ? instrument : current);
     instrumentChoices.current = next;
@@ -127,20 +185,31 @@ export function usePressureInstrument(
 
   useEffect(() => {
     const visibility = () => {
-      if (document.hidden) audio.current.silence();
+      if (document.hidden) {
+        releaseAllVirtualPads();
+        audio.current.silence();
+      }
     };
     document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('blur', releaseAllVirtualPads);
     window.addEventListener('pagehide', stopInput);
     return () => {
       document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('blur', releaseAllVirtualPads);
       window.removeEventListener('pagehide', stopInput);
       controller.current?.abort();
+      clearVirtualPresses();
       audio.current.dispose();
     };
-  }, [stopInput]);
+  }, [clearVirtualPresses, releaseAllVirtualPads, stopInput]);
 
   return {
     pads,
+    noPadsMode,
+    toggleNoPadsMode,
+    pressVirtualPad,
+    releaseVirtualPad,
+    releaseAllVirtualPads,
     padStates,
     padLevels,
     pad4Pin,

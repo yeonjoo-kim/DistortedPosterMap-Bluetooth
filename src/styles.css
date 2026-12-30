@@ -131,26 +131,15 @@ button {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  padding: 10px;
-  width: 111px;
-  height: 111px;
+  padding: 1.875%;
+  width: 20.8%;
+  aspect-ratio: 1;
   z-index: 3;
 }
 .upload-button img {
+  display: block;
   width: 100%;
-  height: 100%;
-}
-.replace-upload {
-  left: auto;
-  top: auto;
-  right: 8px;
-  bottom: 8px;
-  transform: none;
-  width: 51px;
-  height: 51px;
-  border-radius: 50%;
-  padding: 11px;
-  background: #f6ffbde0;
+  height: auto;
 }
 .tape {
   position: absolute;
@@ -733,7 +722,6 @@ button {
 .preview-toggles button[aria-pressed='false'] { opacity: .6; }
 .poster-stage { z-index: 3; }
 .has-poster .paper { pointer-events: none; }
-.has-poster .upload-button { pointer-events: auto; will-change: transform; }
 .crop-dialog {
   width: min(760px, 100%); max-height: calc(100dvh - 32px); overflow: auto;
   border-radius: 14px; background: #f6ffbd; padding: 24px;
@@ -898,12 +886,16 @@ button {
 .input-preview[data-source='pressure'] .video-window { display: none; }
 .pressure-input .input-heading { gap: 8px; }
 .pressure-status { display: block; }
-.pressure-setup-link { display: block; margin-top: 4px; color: inherit; }
-.pressure-input button {
+.pressure-input .input-heading button {
   background: #f6ffbd;
   color: #192013;
   border-radius: 6px;
   padding: 4px 8px;
+  white-space: nowrap;
+}
+.pressure-input .input-heading button[aria-pressed='true'] {
+  background: #dcffc4;
+  box-shadow: inset 0 0 0 2px #587e39;
 }
 .pad-sounds, .pressure-diagnostics { margin: 0 12px 10px; }
 .pad-sound-selects { display: grid; gap: 6px; margin-top: 6px; }
@@ -938,12 +930,15 @@ button {
   gap: 6px;
   padding: 0 12px 10px;
 }
-.pressure-pads span {
+.pressure-pads .pad-tile {
   text-align: center;
   padding: 5px;
+  font: inherit;
   border-radius: 6px;
   border: 1px solid currentColor;
+  overflow-wrap: anywhere;
 }
+.pressure-pads button { touch-action: none; user-select: none; }
 .pressure-pads small { display: block; font-size: 0.8em; }
 .pressure-pads [data-pressed='true'] {
   background: #f6ffbd;

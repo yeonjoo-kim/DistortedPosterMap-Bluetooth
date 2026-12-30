@@ -139,7 +139,7 @@ try {
   await click(pressure, 'Use crop');
   await pressure.waitForFunction(() => window.chooserCount === 1);
   const padState = (states) => pressure.waitForFunction((expected) =>
-    Array.from(document.querySelectorAll('.pressure-pads span')).map(
+    Array.from(document.querySelectorAll('.pressure-pads .pad-tile')).map(
       (pad) => pad.dataset.pressed === 'true' ? '1' : '0',
     ).join('') === expected, states,
   );
@@ -154,6 +154,10 @@ try {
   record('Crop opens Bluetooth directly and the interface exposes pressure only');
 
   const soundPanel = pressure.getByRole('complementary', { name: 'Bluetooth pressure pads' });
+  const modeName = 'No Pads Mode';
+  const waiting = soundPanel.getByText('Waiting for pad signals…', { exact: true });
+  assert.equal(await soundPanel.getByRole('button', { name: modeName }).count(), 0);
+  assert((await soundPanel.locator('.pad-tile').allTextContents()).every((label) => !/\(P\d\)/.test(label)));
   const readings = soundPanel.locator('.pressure-diagnostics');
   await readings.getByText('Pad states (0 = released, 1 = pressed)', { exact: false }).waitFor();
   await pressure.evaluate(() => window.sendPadFrame('0000\nR3:9,17,29,47\n'));
@@ -238,15 +242,18 @@ try {
   await pressure.evaluate(() => clearInterval(window.drumTestTimer));
   await pressure.evaluate(() => window.sendPadFrame('0100\n'));
   await padState('0100');
-  await pressure.getByText('No pad readings.', { exact: false }).waitFor();
+  await waiting.waitFor();
   await padState('0000');
   assert.equal(await readings.locator('output').count(), 0);
   await pressure.evaluate(() => window.sendPadFrame('0001\n'));
   await padState('0001');
   await pressure.evaluate(() => window.disconnectPads());
-  await pressure.getByText('micro:bit disconnected.', { exact: true }).waitFor();
+  await waiting.waitFor();
   await padState('0000');
-  await click(pressure, 'Reconnect');
+  await click(pressure, modeName);
+  assert.equal(await soundPanel.getByRole('button', { name: modeName }).getAttribute('aria-pressed'), 'true');
+  await click(pressure, modeName);
+  await pressure.waitForFunction(() => window.padsAreConnected());
   await pressure.evaluate(() => window.sendPadFrame('0000\n'));
   await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
   record('The title and tapes stay intact on the first press and chip one at a time with more playing');
@@ -429,8 +436,54 @@ try {
   await pressure.getByText('micro:bit connected', { exact: true }).waitFor();
   await pressure.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
   assert.equal(await pressure.evaluate(() => window.padsAreConnected()), false);
-  await readings.getByText('Waiting for pad signals…', { exact: true }).waitFor();
+  await waiting.waitFor();
   record('Leaving the page disconnects Bluetooth and clears the readings');
+
+  const preview = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    ignoreHTTPSErrors: base !== local,
+  });
+  preview.on('pageerror', (error) => errors.push(error.message));
+  await preview.addInitScript(() => Object.defineProperty(navigator, 'bluetooth', { value: undefined }));
+  await preview.goto(base);
+  const paperSizes = () => preview.locator('.paper').evaluate((paper) => {
+    const width = paper.getBoundingClientRect().width;
+    return {
+      paper: width,
+      upload: paper.querySelector('.upload-button').getBoundingClientRect().width,
+      tape: paper.querySelector('.tape').getBoundingClientRect().width,
+    };
+  });
+  const wide = await paperSizes();
+  await preview.setViewportSize({ width: 390, height: 844 });
+  const narrow = await paperSizes();
+  assert(narrow.upload < wide.upload);
+  assert(Math.abs(wide.upload / wide.paper - narrow.upload / narrow.paper) < 0.001);
+  assert(Math.abs(wide.tape / wide.paper - narrow.tape / narrow.paper) < 0.001);
+  record('The upload button and tape stay proportional to the image area');
+  await upload(preview, png);
+  await click(preview, 'Use crop');
+  const previewPanel = preview.getByRole('complementary', { name: 'Bluetooth pressure pads' });
+  await previewPanel.getByText('Waiting for pad signals…', { exact: true }).waitFor();
+  assert.equal(await previewPanel.getByText(/Bluetooth setup|Reconnect/).count(), 0);
+  const noPads = previewPanel.getByRole('button', { name: modeName });
+  await noPads.click();
+  assert.equal(await noPads.getAttribute('aria-pressed'), 'true');
+  const onscreen = previewPanel.getByRole('group', { name: 'On-screen pressure pads' });
+  const firstPad = onscreen.getByRole('button', { name: 'Pad 1 Techno Kick' });
+  await firstPad.click();
+  await preview.locator('.studio.is-distorting').waitFor();
+  await onscreen.getByRole('button', { name: 'Pad 1 Techno Kick', pressed: false }).waitFor();
+  const fourthPad = onscreen.getByRole('button', { name: 'Pad 4 Kick Bass' });
+  await fourthPad.focus();
+  await preview.keyboard.down('Space');
+  await onscreen.getByRole('button', { name: 'Pad 4 Kick Bass', pressed: true }).waitFor();
+  await preview.keyboard.up('Space');
+  await onscreen.getByRole('button', { name: 'Pad 4 Kick Bass', pressed: false }).waitFor();
+  await noPads.click();
+  assert.equal(await onscreen.count(), 0);
+  await preview.close();
+  record('No Pads Mode deforms a poster via the on-screen buttons in a browser without Bluetooth');
 
   assert.deepEqual(errors, []);
   console.log(`Browser checks passed (${production ? 'production' : 'development'}).`);
